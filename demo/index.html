@@ -125,7 +125,7 @@
 </head>
 <body>
 <div id="demo-banner">
-  <b>静态演示版</b> · 页面数据为真实图谱的预生成快照（14,047 实体 / 69,637 关系，离线证据生成器）。
+  <b>静态演示版</b> · 页面数据为真实图谱的预生成快照（14,047 实体 / 69,638 关系，离线证据生成器）。
   支持自由提问：非示例问题在浏览器中检索完整图谱快照并生成可溯源答案；写操作需在本地运行后端。
   <a href="../">返回项目主页</a>
 </div>
@@ -166,6 +166,10 @@
         </div>
         <div class="tiny muted" style="margin-top:8px">
           可直接输入任意招聘问题，不限于上方示例。非示例问题使用浏览器本地图谱检索，证据不足时会明确拒答。
+        </div>
+        <div class="tiny muted" style="margin-top:6px" v-if="lineage.total_rows">
+          数据来源：{{ lineage.source_name }}（{{ lineage.total_rows.toLocaleString() }} 条原始记录）；
+          按城市分层抽样 {{ lineage.jobs_sampled.toLocaleString() }} 个职位建图，其中 {{ lineage.extract_docs.toLocaleString() }} 篇进入文本抽取流水线。
         </div>
       </div>
 
@@ -1103,6 +1107,7 @@ createApp({
     return {
       tab: 'qa',
       health: null,
+      lineage: window.DEMO_DATA.lineage || {},
       ontology: { entities: [], relations: [] },
       question: '',
       qaLoading: false,
