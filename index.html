@@ -1,55 +1,149 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>基于 GraphRAG 的招聘信息智能问答系统</title>
-<meta http-equiv="refresh" content="2;url=https://github.com/18063726648-lang/graphrag-recruit" />
-<link rel="canonical" href="https://github.com/18063726648-lang/graphrag-recruit" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>基于 GraphRAG 的招聘信息智能问答系统 · 本科毕业设计成果</title>
+<meta name="description" content="基于 GraphRAG 的招聘信息智能问答系统：知识图谱构建、证据可溯源问答、图谱维护与运营反馈。">
 <style>
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
-    background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 55%, #ecfeff 100%);
-    color: #1f2937; padding: 24px;
+  :root{
+    --bg:#0b1220; --card:#111c31; --line:#22304d; --ink:#e8eefb; --muted:#93a3bf;
+    --brand:#5b8cff; --brand2:#7ee2c0; --radius:16px;
   }
-  .card {
-    background: #fff; border: 1px solid #e5e7eb; border-radius: 16px;
-    padding: 36px 40px; max-width: 560px; width: 100%;
-    box-shadow: 0 12px 40px rgba(31, 41, 55, .10); text-align: center;
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 15% -10%,#1a2b4d 0%,var(--bg) 55%) fixed;
+    color:var(--ink);font-family:"Microsoft YaHei","PingFang SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+    line-height:1.7;font-size:15px}
+  a{color:var(--brand);text-decoration:none}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  header{padding:56px 0 8px}
+  .eyebrow{display:inline-block;font-size:12.5px;letter-spacing:1.2px;color:var(--brand2);
+    border:1px solid #2c5c50;background:#0e2a24;padding:4px 12px;border-radius:999px}
+  h1{font-size:31px;line-height:1.35;margin:16px 0 10px;font-weight:800;letter-spacing:.5px}
+  h1 span{background:linear-gradient(92deg,#8fb2ff,#7ee2c0);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{color:var(--muted);max-width:760px;margin:0}
+  .actions{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0 8px}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:12px;
+    font-size:14.5px;font-weight:700;border:1px solid transparent;transition:.15s}
+  .btn.primary{background:linear-gradient(96deg,#5b8cff,#4f6ef7);color:#fff;box-shadow:0 10px 26px #2f57c933}
+  .btn.primary:hover{transform:translateY(-1px);box-shadow:0 14px 30px #2f57c955}
+  .btn.ghost{border-color:var(--line);color:var(--ink);background:#0e1729}
+  .btn.ghost:hover{border-color:var(--brand);color:#fff}
+  .hint{font-size:12.5px;color:#6f8099;margin-top:6px}
+  section{margin-top:44px}
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .metric{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .metric .num{font-size:25px;font-weight:800;color:#fff;line-height:1.25}
+  .metric .num small{font-size:13px;color:var(--muted);font-weight:600;margin-left:4px}
+  .metric .label{font-size:12.5px;color:var(--muted)}
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .card h3{margin:0 0 8px;font-size:16px}
+  .card h3 em{font-style:normal;color:var(--brand2);font-size:12.5px;font-weight:600;margin-left:8px}
+  .card p{margin:0;color:var(--muted);font-size:13.5px}
+  .card ul{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:13.5px}
+  .card li{margin:3px 0}
+  pre{background:#0a1322;border:1px solid var(--line);border-radius:12px;padding:14px 16px;
+    overflow:auto;font-size:13px;color:#c9d7f2;margin:10px 0 0}
+  footer{margin:52px 0 40px;color:#64748b;font-size:12.5px;border-top:1px solid var(--line);padding-top:18px}
+  .tagline{color:#7c8ca6;font-size:13px}
+  @media (max-width:860px){
+    .metrics{grid-template-columns:repeat(2,1fr)}
+    .cards{grid-template-columns:1fr}
+    h1{font-size:25px}
   }
-  .tag {
-    display: inline-block; font-size: 12px; letter-spacing: .04em; color: #4f7cff;
-    background: #eef2ff; border-radius: 999px; padding: 4px 12px; margin-bottom: 16px;
-  }
-  h1 { font-size: 20px; line-height: 1.5; margin: 0 0 10px; }
-  p.sub { font-size: 13px; color: #6b7280; margin: 0 0 24px; line-height: 1.7; }
-  .btn {
-    display: inline-block; background: #4f7cff; color: #fff; text-decoration: none;
-    padding: 12px 26px; border-radius: 10px; font-size: 14px; font-weight: 600;
-    transition: background .15s ease;
-  }
-  .btn:hover { background: #3b6bf0; }
-  .hint { margin-top: 18px; font-size: 12px; color: #9ca3af; }
-  code { background: #f3f4f6; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
 </style>
 </head>
 <body>
-  <div class="card">
-    <div class="tag">本科毕业设计</div>
-    <h1>基于 GraphRAG 的招聘信息智能问答系统</h1>
-    <p class="sub">
-      知识图谱构建 · 证据可溯源问答 · 图谱维护 · 运营看板<br />
-      正在跳转到项目仓库…
+<div class="wrap">
+  <header>
+    <span class="eyebrow">本科毕业设计 · 可运行系统</span>
+    <h1>基于 <span>GraphRAG</span> 的招聘信息智能问答系统</h1>
+    <p class="lead">
+      以招聘领域知识图谱为核心，把「文档 → 三元组 → 图结构 → 可溯源答案」打通：
+      MapReduce 两阶段并行构建、K-Means 实体对齐、PageRank + 社区摘要 + 关系路径三路证据检索，
+      答案逐句标注引用编号，证据不足时主动拒答；同时提供图谱维护与运营反馈闭环。
     </p>
-    <a class="btn" href="https://github.com/18063726648-lang/graphrag-recruit">前往项目仓库</a>
-    <div class="hint">若未自动跳转，请点击上方按钮，或访问 <code>github.com/18063726648-lang/graphrag-recruit</code></div>
-  </div>
-  <script>
-    setTimeout(function () {
-      location.replace("https://github.com/18063726648-lang/graphrag-recruit");
-    }, 1800);
-  </script>
+    <div class="actions">
+      <a class="btn primary" href="./demo/">进入在线演示</a>
+      <a class="btn ghost" href="https://github.com/18063726648-lang/graphrag-recruit" target="_blank" rel="noopener">查看源码仓库</a>
+    </div>
+    <div class="hint">在线演示为静态快照版（无需服务器）：问答预生成 14 条示例，图谱与实体维护数据为真实快照。</div>
+  </header>
+
+  <section>
+    <div class="metrics">
+      <div class="metric">
+        <div class="num">14,047<small>实体</small></div>
+        <div class="label">真实招聘数据建图</div>
+      </div>
+      <div class="metric">
+        <div class="num">69,637<small>关系</small></div>
+        <div class="label">三元组校验去重后</div>
+      </div>
+      <div class="metric">
+        <div class="num">2,504<small>文档</small></div>
+        <div class="label">8,000 职位抽样 / 2,500 抽取</div>
+      </div>
+      <div class="metric">
+        <div class="num">0.82<small>平均置信度</small></div>
+        <div class="label">拒答率 12.2% · 平均时延 332 ms</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="cards">
+      <div class="card">
+        <h3>知识图谱构建 <em>MapReduce</em></h3>
+        <p>文档入库 → 句子感知分块 → 两阶段并行统计 → 协同知识抽取 → 三元组校验去重 → 实体对齐 → 落盘同步。</p>
+        <ul>
+          <li>Hadoop Streaming 脚本 + multiprocessing 本地实现，可测加速比</li>
+          <li>字段模板 + 句式模板 + 规则约束 + 少样本提示四路抽取协同</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>GraphRAG 可溯源问答 <em>三路证据</em></h3>
+        <p>实体链接 → 意图识别 → 关系路径 / 社区摘要 / 邻域证据三路召回 → PageRank 融合排序 → 生成与引用校验。</p>
+        <ul>
+          <li>答案带 [E1] 编号引用，非法引用与未验证数字自动校验</li>
+          <li>置信度低于阈值主动拒答，避免幻觉</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>图谱维护 <em>增量一致性</em></h3>
+        <p>实体与关系增删改查、同名异类型/属性多版本/孤立实体冲突检测、Neo4j 镜像同步。</p>
+        <ul>
+          <li>内存图 + Neo4j 双写，失败可降级为纯内存模式</li>
+          <li>画布支持类型筛选、悬停高亮邻接、点击查看详情、滚轮缩放</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>运营反馈与推荐 <em>闭环</em></h3>
+        <p>问答日志、点赞点踩、错例回流、意图分布看板；Item-CF + Apriori 技能关联规则驱动个性化职位推荐。</p>
+        <ul>
+          <li>错例可人工纠错并回流为评测样本</li>
+          <li>冷启动按技能重合度兜底</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h3>本地运行（完整功能）</h3>
+      <p class="tagline">在线演示只覆盖读操作；写操作、重新构建与 MapReduce 加速比实验需本地启动后端。</p>
+      <pre>cd graphrag-recruit\backend
+pip install -r requirements.txt
+python run.py
+# 浏览器打开 http://127.0.0.1:8000</pre>
+    </div>
+  </section>
+
+  <footer>
+    技术栈：FastAPI · Vue 3（免构建）· Neo4j（可选镜像）· MapReduce / Hadoop Streaming · 通义千问 Qwen（未配置 Key 时降级为离线证据生成器）
+    <br/>源码：<a href="https://github.com/18063726648-lang/graphrag-recruit" target="_blank" rel="noopener">18063726648-lang/graphrag-recruit</a>
+  </footer>
+</div>
 </body>
 </html>
