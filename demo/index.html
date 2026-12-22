@@ -126,7 +126,7 @@
 <body>
 <div id="demo-banner">
   <b>静态演示版</b> · 页面数据为真实图谱的预生成快照（14,047 实体 / 69,637 关系，离线证据生成器）。
-  问答请点击示例问题；新增/修改/删除/重新构建等写操作需在本地运行后端。
+  支持自由提问：非示例问题在浏览器中检索完整图谱快照并生成可溯源答案；写操作需在本地运行后端。
   <a href="../">返回项目主页</a>
 </div>
 <div id="app" v-cloak>
@@ -156,13 +156,16 @@
         <h2>GraphRAG 问答 <span class="tag">实体链接 → 意图识别 → 三路证据 → PageRank → 生成与溯源</span></h2>
         <div class="row">
           <input class="grow" v-model="question" @keyup.enter="ask"
-                 placeholder="例如：Java后端开发工程师需要掌握哪些技能？"/>
+                 placeholder="输入任意招聘问题，如：数据科学与大数据技术毕业的学生应该找什么工作？"/>
           <button class="primary" :disabled="qaLoading || !question.trim()" @click="ask">
             {{ qaLoading ? '检索生成中…' : '提问' }}
           </button>
         </div>
         <div class="chips">
           <button class="chip" v-for="q in sampleQuestions" :key="q" @click="ask(q)">{{ q }}</button>
+        </div>
+        <div class="tiny muted" style="margin-top:8px">
+          可直接输入任意招聘问题，不限于上方示例。非示例问题使用浏览器本地图谱检索，证据不足时会明确拒答。
         </div>
       </div>
 
@@ -203,7 +206,7 @@
         </div>
 
         <div class="panel">
-          <h2>检索证据 <span class="tag">按 PageRank 融合得分排序</span></h2>
+          <h2>检索证据 <span class="tag">{{ qaResult.generator.indexOf('browser-') === 0 ? '浏览器本地实体与关系检索' : '按 PageRank 融合得分排序' }}</span></h2>
           <div class="evidence-list">
             <div class="evid" v-for="ev in qaResult.evidence" :key="ev.id">
               <div class="head">
@@ -604,6 +607,7 @@
 
 <script src="vendor/vue.global.prod.js"></script>
 <script src="data.js"></script>
+<script src="qa-data.js"></script>
 <script>
 /* ===================================================================
  * 静态演示版 fetch 垫片：把 /api/* 请求映射到 window.DEMO_DATA 快照，
@@ -623,6 +627,356 @@
   }
   function bad(status, detail) {
     return { ok: false, status, json: async () => ({ detail }), text: async () => JSON.stringify({ detail }) };
+  }
+
+  // 非示例问题：在浏览器中检索完整图谱轻量索引，不依赖公网后端。
+  const Q = window.DEMO_QA_DATA;
+  const Q_NODES = [], Q_ADJ = [];
+  function normText(text) {
+    return (text || '').toLowerCase().replace(
+      /[\s\u3000，。！？!?、；;：:“”"‘’'（）()\[\]【】]/g, '');
+  }
+  if (Q) {
+    Q.entities.forEach((row, i) => {
+      Q_NODES.push({ i, id: row[0], name: row[1], type: row[2], type_label: row[3],
+        aliases: row[4] || [], props: row[5] || {}, sources: row[6] || [],
+        norm: normText(row[1]) });
+      Q_ADJ.push([]);
+    });
+    Q.relations.forEach(row => {
+      const base = { type: Q.relation_types[row[2]],
+        type_label: Q.relation_labels[Q.relation_types[row[2]]], weight: row[3] };
+      Q_ADJ[row[0]].push(Object.assign({}, base, { other: row[1], direction: 'out' }));
+      Q_ADJ[row[1]].push(Object.assign({}, base, { other: row[0], direction: 'in' }));
+    });
+  }
+
+  const INTENT_RULES = [
+    ['salary', ['薪资', '月薪', '工资', '待遇', '薪水', '年薪', '多少钱', '收入', '薪酬']],
+    ['skill', ['技能', '要求什么', '需要什么', '熟悉', '掌握', '会用', '技术栈', '能力要求', '门槛']],
+    ['process', ['流程', '环节', '面试', '笔试', '步骤', '几轮', '入职', '背调', '面经']],
+    ['company', ['企业', '公司', '哪家', '简介', '规模', '行业', '是谁', '介绍']],
+    ['recommend', ['推荐', '适合', '匹配', '应该投', '能投', '求职建议', '投递', '投什么',
+      '找什么工作', '做什么工作', '就业方向', '应该找']],
+    ['stat', ['多少', '统计', '一共', '总共', '哪些', '分布', '平均', '整体', '概况']]
+  ];
+  const INTENT_LABELS = { salary: '薪资查询', skill: '技能要求', process: '招聘流程',
+    company: '企业信息', recommend: '职位推荐', stat: '图谱统计', other: '通用问答' };
+  const REL_ORDER = {
+    salary: ['提供'], skill: ['要求', '具备'], process: ['遵循', '后继环节'],
+    company: ['发布', '属于行业', '位于'], recommend: ['期望', '具备', '要求']
+  };
+  const INVERSE_LABELS = { '后继环节': '前驱环节', '发布': '发布方', '提供': '提供方',
+    '要求': '要求方', '期望': '被期望', '具备': '被谁具备' };
+
+  function detectIntent(question) {
+    const scores = {};
+    INTENT_RULES.forEach(([intent, words]) => {
+      const score = words.filter(w => question.toLowerCase().indexOf(w.toLowerCase()) >= 0).length;
+      if (score) scores[intent] = score;
+    });
+    const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+    const intent = ranked.length ? ranked[0][0] : 'other';
+    return { intent, label: INTENT_LABELS[intent], confidence: ranked.length ? 0.67 : 0.55 };
+  }
+
+  function linkEntities(question, intent) {
+    const q = normText(question);
+    if (!q) return [];
+    const priors = { salary: { Job: 0.08, Salary: 0.04 },
+      skill: { Job: 0.06, Skill: 0.08 }, company: { Company: 0.08 },
+      recommend: { Candidate: 0.08, Skill: 0.05, Job: 0.04 },
+      process: { Process: 0.08, Job: 0.04 } };
+    const out = [];
+    const genericNames = new Set(['技术', '数据', '工作', '职位', '岗位', '招聘', '公司',
+      '企业', '行业', '城市', '薪资', '技能', '流程']);
+    Q_NODES.forEach(e => {
+      if (genericNames.has(e.norm) && q !== e.norm) return;
+      let lexical = 0;
+      [e.name].concat(e.aliases).forEach(name => {
+        const n = normText(name);
+        if (n.length < 2) return;
+        if (n === q) lexical = Math.max(lexical, 1);
+        else if (q.indexOf(n) >= 0)
+          lexical = Math.max(lexical, 0.60 + Math.min(0.35, n.length * 0.035));
+        else if (q.length >= 2 && q.length <= 18 && n.indexOf(q) >= 0)
+          lexical = Math.max(lexical, 0.55 + 0.30 * q.length / n.length);
+      });
+      if (!lexical) return;
+      const prior = (priors[intent] || {})[e.type] || 0;
+      const score = Math.min(1, lexical + prior + Math.min(0.05, Q_ADJ[e.i].length * 0.002));
+      out.push(Object.assign({}, e, { lexical_score: Math.round(lexical * 1000) / 1000,
+        link_score: Math.round(score * 1000) / 1000 }));
+    });
+    out.sort((a, b) => b.link_score - a.link_score || Q_ADJ[b.i].length - Q_ADJ[a.i].length ||
+      a.name.length - b.name.length);
+    return out.slice(0, 8);
+  }
+
+  function prepareEvidence(items) {
+    return items.slice(0, 8).map((ev, i) => Object.assign({}, ev, {
+      id: 'E' + (i + 1), rank: i + 1, channel: ev.channel || 'entity',
+      final_score: Math.round((ev.relevance || 0.7) * 1000) / 1000,
+      pagerank: 0, sources: ev.sources || []
+    }));
+  }
+
+  function makeResult(question, intentInfo, entities, rawEvidence, answer, rejected, reason, t0) {
+    const evidence = prepareEvidence(rawEvidence);
+    const valid = new Set(evidence.map(ev => ev.id));
+    const cited = Array.from(new Set((answer.match(/\[E\d+\]/g) || [])
+      .map(id => id.slice(1, -1)).filter(id => valid.has(id)))).sort();
+    const evText = evidence.map(ev => ev.text).join(' ');
+    const numbers = (answer.replace(/\[E\d+\]/g, '').match(/\d+(?:\.\d+)?/g) || []);
+    const unverified = numbers.filter(n => evText.indexOf(n) < 0).slice(0, 5);
+    const topLink = entities.length ? entities[0].link_score : 0.6;
+    const confidence = rejected ? 0 : Math.round(Math.min(0.97,
+      0.45 + 0.30 * topLink + 0.15 * Math.min(1, evidence.length / 3) + 0.07) * 1000) / 1000;
+    return {
+      question, answer, rejected, reject_reason: rejected ? reason : null,
+      intent: intentInfo.intent, intent_label: intentInfo.label,
+      intent_confidence: intentInfo.confidence,
+      entities: entities.slice(0, 6).map(e => ({ id: e.id, name: e.name, type: e.type,
+        type_label: e.type_label, link_score: e.link_score })),
+      evidence, citations: { cited, invalid: [],
+        citation_rate: Math.round(cited.length / Math.max(1, evidence.length) * 1000) / 1000,
+        hallucinated_citation: false },
+      unverified_numbers: unverified, confidence,
+      generator: rejected ? 'browser-graph-guard' : 'browser-graph-evidence-composer',
+      latency_ms: Math.round((performance.now() - t0) * 10) / 10,
+      log_id: 'browser_' + Date.now().toString(36), user_id: 'web_user',
+      created_at: new Date().toISOString()
+    };
+  }
+
+  function entityEvidence(ent, intent) {
+    const order = REL_ORDER[intent] || [];
+    let items = Q_ADJ[ent.i].map(r => {
+      const other = Q_NODES[r.other];
+      return { id: other.id, relation: r.type, relation_label: r.type_label,
+        direction: r.direction, name: other.name, type: other.type,
+        type_label: other.type_label, weight: r.weight };
+    });
+    items.sort((a, b) => {
+      const ai = order.indexOf(a.relation_label), bi = order.indexOf(b.relation_label);
+      return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || b.weight - a.weight;
+    });
+    if (order.length) items = items.filter(it => order.indexOf(it.relation_label) >= 0);
+    items = items.slice(0, 12);
+    if (!items.length) return null;
+    const bits = items.map(it => it.relation + (it.direction === 'out' ? '→' : '←') + it.name);
+    let text = ent.name + '（' + ent.type_label + '）';
+    const props = [];
+    [['city', '城市'], ['scale', '规模'], ['experience', '经验']].forEach(([key, label]) => {
+      if (ent.props[key]) props.push(label + ent.props[key]);
+    });
+    if (ent.props.description) props.push(String(ent.props.description).slice(0, 80));
+    if (props.length) text += ' 属性：' + props.join('，');
+    text += '；直接关系：' + bits.join('，');
+    return { channel_label: '实体详情', text, items, relevance: 0.65 + 0.25 * ent.link_score,
+      focus: { id: ent.id, name: ent.name, type: ent.type, type_label: ent.type_label },
+      sources: ent.sources };
+  }
+
+  function answerEntities(question, intentInfo, entities, t0) {
+    const evidence = entities.slice(0, 2).map(e => entityEvidence(e, intentInfo.intent))
+      .filter(Boolean);
+    if (!evidence.length) return null;
+    evidence.forEach((ev, i) => { ev.id = 'E' + (i + 1); });
+    const order = REL_ORDER[intentInfo.intent] || [];
+    const parts = [];
+    evidence.forEach(ev => {
+      const buckets = {};
+      ev.items.forEach(it => {
+        const label = it.direction === 'out' ? it.relation_label :
+          (INVERSE_LABELS[it.relation_label] || '←' + it.relation_label);
+        if (!buckets[label]) buckets[label] = [];
+        if (buckets[label].indexOf(it.name) < 0) buckets[label].push(it.name);
+      });
+      Object.keys(buckets).sort((a, b) => {
+        const ai = order.indexOf(a), bi = order.indexOf(b);
+        return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+      }).forEach(label => {
+        parts.push(ev.focus.name + '（' + ev.focus.type_label + '）' + label + '：' +
+          buckets[label].slice(0, 6).join('、') + ' [' + ev.id + ']');
+      });
+    });
+    if (!parts.length) return null;
+    return makeResult(question, intentInfo, entities, evidence,
+      '根据知识图谱检索到的证据：' + parts.slice(0, 6).join('；') + '。',
+      false, '', t0);
+  }
+
+  function collectJobs(entities) {
+    const found = new Map();
+    const nameTerms = [];
+    function add(job, score, term) {
+      if (!job || job.type !== 'Job') return;
+      if (!found.has(job.i)) found.set(job.i, { job, score: 0, terms: new Set() });
+      const hit = found.get(job.i);
+      hit.score += score;
+      if (term) hit.terms.add(term);
+    }
+    entities.forEach(ent => {
+      if ((ent.type === 'Skill' || ent.type === 'Industry') && ent.name.length >= 2)
+        nameTerms.push(ent.name);
+      if (ent.type === 'Job') add(ent, 1.0, ent.name);
+      Q_ADJ[ent.i].forEach(r => {
+        const other = Q_NODES[r.other];
+        if (ent.type === 'Skill' && r.type === 'REQUIRE') add(other, 0.85 + ent.link_score, ent.name);
+        if (ent.type === 'City' && r.type === 'LOCATED') add(other, 0.80 + ent.link_score, ent.name);
+        if (ent.type === 'Company' && r.type === 'PUBLISH') add(other, 0.85 + ent.link_score, ent.name);
+        if (ent.type === 'Industry' && r.type === 'BELONG' && other.type === 'Company') {
+          Q_ADJ[other.i].forEach(cr => {
+            if (cr.type === 'PUBLISH') add(Q_NODES[cr.other], 0.65 + ent.link_score, ent.name);
+          });
+        }
+      });
+    });
+    const terms = nameTerms.map(normText).filter(Boolean);
+    if (terms.length) Q_NODES.forEach(job => {
+      if (job.type !== 'Job') return;
+      terms.forEach(term => { if (job.norm.indexOf(term) >= 0) add(job, 0.72, job.name); });
+    });
+    return Array.from(found.values()).sort((a, b) => b.score - a.score ||
+      Q_ADJ[b.job.i].length - Q_ADJ[a.job.i].length).slice(0, 5);
+  }
+
+  function jobEvidence(hit) {
+    const job = hit.job;
+    const terms = Array.from(hit.terms).map(normText);
+    const rels = Q_ADJ[job.i].map(r => ({ r, other: Q_NODES[r.other] }));
+    const skills = rels.filter(x => x.r.type === 'REQUIRE' && x.r.direction === 'out')
+      .sort((a, b) => {
+        const am = terms.some(t => a.other.norm.indexOf(t) >= 0) ? 1 : 0;
+        const bm = terms.some(t => b.other.norm.indexOf(t) >= 0) ? 1 : 0;
+        return bm - am || b.r.weight - a.r.weight;
+      }).slice(0, 5).map(x => x.other.name);
+    const first = (type, direction) => {
+      const candidates = rels.filter(x => x.r.type === type &&
+        (!direction || x.r.direction === direction));
+      const relevant = candidates.find(x => terms.indexOf(x.other.norm) >= 0);
+      const hitRel = relevant || candidates[0];
+      return hitRel ? hitRel.other.name : '';
+    };
+    const salary = first('OFFER', 'out'), city = first('LOCATED', 'out');
+    const company = first('PUBLISH', 'in'), education = first('NEED_EDU', 'out');
+    const segments = ['职位：' + job.name];
+    if (skills.length) segments.push('要求技能：' + skills.join('、'));
+    if (salary) segments.push('薪资：' + salary);
+    if (city) segments.push('工作地点：' + city);
+    if (company) segments.push('发布企业：' + company);
+    if (education) segments.push('学历要求：' + education);
+    const details = [];
+    if (skills.length) details.push('要求' + skills.slice(0, 3).join('、'));
+    if (salary) details.push('薪资' + salary);
+    if (city) details.push('工作地点' + city);
+    return { evidence: { channel_label: '关联职位', text: segments.join('；'),
+      relevance: Math.min(0.98, 0.65 + hit.score / 10), sources: job.sources },
+      answer: job.name + (details.length ? '（' + details.join('，') + '）' : '') };
+  }
+
+  function answerJobs(question, intentInfo, entities, t0) {
+    const candidate = entities.find(e => e.type === 'Candidate');
+    if (candidate && D.recommend[candidate.id] && D.recommend[candidate.id].items.length) {
+      const rec = D.recommend[candidate.id];
+      const text = '为' + candidate.name + '推荐职位：' + rec.items.slice(0, 5).map((it, i) =>
+        (i + 1) + '. ' + it.name + (it.company ? '（' + it.company + '）' : '') +
+        (it.salary ? ' ' + it.salary : '')).join('；');
+      const ev = { channel: 'recommend', channel_label: '混合推荐', text,
+        relevance: 0.95, sources: candidate.sources };
+      return makeResult(question, intentInfo, entities, [ev], text + ' [E1]。', false, '', t0);
+    }
+    const hits = collectJobs(entities);
+    if (!hits.length) return null;
+    const built = hits.map(jobEvidence);
+    const evidence = built.map(x => x.evidence);
+    evidence.forEach((ev, i) => { ev.id = 'E' + (i + 1); });
+    const terms = Array.from(new Set(entities.filter(e => e.type !== 'Job')
+      .map(e => e.name))).slice(0, 3);
+    const lead = terms.length ? '根据问题中识别到的“' + terms.join('、') +
+      '”，图谱中相关的职位包括：' : '根据图谱关系，匹配到的职位包括：';
+    const answer = lead + built.map((x, i) => x.answer + ' [E' + (i + 1) + ']').join('；') + '。';
+    return makeResult(question, intentInfo, entities, evidence, answer, false, '', t0);
+  }
+
+  function globalStats(question, intentInfo, t0) {
+    const counts = {};
+    Q_NODES.forEach(e => { counts[e.type_label] = (counts[e.type_label] || 0) + 1; });
+    const text = '知识图谱当前共 ' + Q_NODES.length + ' 个实体、' + Q.relations.length +
+      ' 条关系；实体类型分布：' + Object.entries(counts).map(x => x[0] + x[1] + '个').join('、') + '。';
+    const ev = { channel: 'community', channel_label: '图谱统计', text, relevance: 0.98 };
+    return makeResult(question, intentInfo, [], [ev], '图谱统计：' + text + ' [E1]', false, '', t0);
+  }
+
+  function genericProcess() {
+    const next = {}, targets = new Set();
+    Q_NODES.forEach(e => {
+      if (e.type !== 'Process') return;
+      Q_ADJ[e.i].forEach(r => {
+        if (r.type === 'NEXT' && r.direction === 'out') {
+          next[e.i] = r.other;
+          targets.add(r.other);
+        }
+      });
+    });
+    let start = Q_NODES.find(e => e.type === 'Process' && next[e.i] !== undefined && !targets.has(e.i));
+    if (!start) return null;
+    const names = [], seen = new Set();
+    let current = start.i;
+    while (current !== undefined && !seen.has(current) && names.length < 12) {
+      seen.add(current);
+      names.push(Q_NODES[current].name);
+      current = next[current];
+    }
+    if (names.length < 2) return null;
+    return { channel: 'path', channel_label: '流程路径', text: '通用招聘流程：' + names.join(' → '),
+      relevance: 0.94, sources: start.sources };
+  }
+
+  function freeAnswer(question) {
+    const t0 = performance.now();
+    let intentInfo = detectIntent(question);
+    let entities = linkEntities(question, intentInfo.intent);
+    if (/(图谱|实体|关系)/.test(question) && /(多少|统计|一共|总共|分布|概况)/.test(question)) {
+      intentInfo = { intent: 'stat', label: INTENT_LABELS.stat, confidence: 0.85 };
+      return globalStats(question, intentInfo, t0);
+    }
+    const jobQuery = /(找什么工作|做什么工作|就业方向|职位推荐|岗位推荐|哪些.*(职位|岗位|工作)|相关.*(职位|岗位|工作)|可以.*找|能找.*工作|找.*(职位|岗位))/.test(question);
+    if (jobQuery && ['other', 'stat', 'recommend'].indexOf(intentInfo.intent) >= 0) {
+      intentInfo = { intent: 'recommend', label: INTENT_LABELS.recommend, confidence: 0.72 };
+      entities = linkEntities(question, 'recommend');
+    }
+    if (intentInfo.intent === 'stat' && /(图谱|实体|关系)/.test(question))
+      return globalStats(question, intentInfo, t0);
+    if (intentInfo.intent === 'process' && entities.length &&
+        entities.every(e => ['招聘', '面试', '笔试', '入职'].indexOf(e.name) >= 0)) entities = [];
+    if (intentInfo.intent === 'process' && !entities.length) {
+      const ev = genericProcess();
+      if (ev) return makeResult(question, intentInfo, [], [ev], ev.text + ' [E1]。', false, '', t0);
+    }
+    if (!entities.length)
+      return makeResult(question, intentInfo, [], [],
+        '根据现有知识图谱无法确定该问题：未检索到与问题相关的实体，请补充职位、技能、企业或城市名称。',
+        true, '未在知识图谱中链接到相关实体', t0);
+    if (entities[0].lexical_score < 0.45)
+      return makeResult(question, intentInfo, entities, [],
+        '根据现有知识图谱无法确定该问题：实体链接置信度不足，请换一种问法或补充完整名称。',
+        true, '实体链接置信度不足', t0);
+    if (intentInfo.intent === 'recommend') {
+      const result = answerJobs(question, intentInfo, entities, t0);
+      if (result) return result;
+    }
+    const result = answerEntities(question, intentInfo, entities, t0);
+    if (result) return result;
+    if (intentInfo.intent === 'process') {
+      const ev = genericProcess();
+      if (ev) return makeResult(question, intentInfo, entities, [ev],
+        '该实体未收录专属招聘流程；' + ev.text + ' [E1]。', false, '', t0);
+    }
+    return makeResult(question, intentInfo, entities, [],
+      '根据现有知识图谱无法确定该问题：已找到相关实体，但缺少回答该问题所需的关系证据。',
+      true, '实体存在但缺少对应类型的关系证据', t0);
   }
 
   function subgraph(ids, hops) {
@@ -700,10 +1054,13 @@
     if (method === 'POST' && path === '/qa') {
       let question = '';
       try { question = (JSON.parse(body || '{}').question || '').trim(); } catch (e) {}
+      if (!question) return bad(400, '问题不能为空');
+      if (!/[A-Za-z0-9\u4e00-\u9fff]/.test(question))
+        return bad(400, '问题需包含至少一个汉字、字母或数字');
       const hit = D.qa[question];
       if (hit) return ok(hit);
-      return bad(404, '静态演示版仅内置 ' + Object.keys(D.qa).length +
-        ' 条预生成问答：请点击下方示例问题，或在本地运行后端获得完整问答能力');
+      if (!Q) return bad(503, '自由提问图谱索引未加载，请刷新页面后重试');
+      return ok(freeAnswer(question));
     }
     if (method === 'POST' && path === '/feedback') {
       return ok({ ok: true, log_id: (function () {
