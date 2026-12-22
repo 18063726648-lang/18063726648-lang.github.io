@@ -702,7 +702,8 @@
       try { question = (JSON.parse(body || '{}').question || '').trim(); } catch (e) {}
       const hit = D.qa[question];
       if (hit) return ok(hit);
-      return bad(404, '静态演示版仅内置 14 条预生成问答：请点击下方示例问题，或在本地运行后端获得完整问答能力');
+      return bad(404, '静态演示版仅内置 ' + Object.keys(D.qa).length +
+        ' 条预生成问答：请点击下方示例问题，或在本地运行后端获得完整问答能力');
     }
     if (method === 'POST' && path === '/feedback') {
       return ok({ ok: true, log_id: (function () {
