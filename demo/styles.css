@@ -262,10 +262,6 @@ canvas:active{cursor:grabbing}
 .auth-inline{display:flex;gap:8px}
 .auth-inline input{flex:1;min-width:0}
 .auth-inline .btn{white-space:nowrap}
-.role-row{display:flex;gap:8px}
-.role-row button{flex:1;padding:9px 0;border:1px solid var(--line);background:#fff;border-radius:9px;
-  font-size:12.5px;color:var(--muted);cursor:pointer;transition:.15s}
-.role-row button.on{border-color:var(--brand);color:var(--brand);background:#f5f8ff;font-weight:600}
 .auth-error{background:#fdecec;border:1px solid #f6c9c9;color:#c0392b;border-radius:9px;
   padding:8px 11px;font-size:12px;margin-bottom:12px}
 .auth-submit{width:100%;padding:11px 0;font-size:14px;font-weight:700;border-radius:10px}
@@ -284,7 +280,6 @@ canvas:active{cursor:grabbing}
   font-size:11px;font-weight:700;color:#fff;background:linear-gradient(135deg,#2f6bff,#6f97ff)}
 .user-chip .u-name{font-size:12.5px;font-weight:600;color:var(--ink);max-width:96px;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
-.user-chip .u-role{font-size:11px;color:#0f9d6c;background:#e8f8f1;border-radius:999px;padding:1px 7px}
 .user-chip .caret{font-size:10px;color:var(--muted)}
 .user-menu{position:absolute;right:0;top:calc(100% + 8px);width:196px;background:#fff;
   border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px #0f172a26;padding:6px;z-index:50}
@@ -340,5 +335,4 @@ canvas:active{cursor:grabbing}
   .auth-shell{grid-template-columns:1fr;max-width:440px}
   .auth-brand{display:none}
   .auth-form{padding:26px 22px}
-  .user-chip .u-role{display:none}
 }

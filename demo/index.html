@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>智聘 · 招聘知识诊断智能问答系统</title>
-<link rel="stylesheet" href="styles.css?v=20261224d">
+<link rel="stylesheet" href="styles.css?v=20261224e">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -43,14 +43,6 @@
           <input type="password" v-model="auth.password" placeholder="演示密码 123456" @keyup.enter="doLogin"/>
         </label>
 
-        <div class="auth-field">
-          <span>登录身份</span>
-          <div class="role-row">
-            <button type="button" :class="{on: auth.role==='jobseeker'}" @click="auth.role='jobseeker'">我是求职者</button>
-            <button type="button" :class="{on: auth.role==='recruiter'}" @click="auth.role='recruiter'">我是招聘方</button>
-          </div>
-        </div>
-
         <div class="auth-error" v-if="auth.error">{{ auth.error }}</div>
 
         <button type="button" class="btn primary auth-submit" :disabled="auth.loading" @click="doLogin">
@@ -58,10 +50,6 @@
         </button>
 
         <div class="auth-alt">
-          <button type="button" @click="quickLogin('jobseeker')">求职者一键体验</button>
-          <span>·</span>
-          <button type="button" @click="quickLogin('recruiter')">招聘方一键体验</button>
-          <span>·</span>
           <button type="button" @click="guestLogin">游客浏览</button>
         </div>
 
@@ -114,7 +102,7 @@
         </button>
       </div>
       <div class="side-foot">
-        <div><b>{{ auth.user.name }}</b> · {{ roleLabel }}</div>
+        <div><b>{{ auth.user.name }}</b></div>
         <div style="margin-top:4px">{{ health ? health.graph.entities.toLocaleString() : '—' }} 实体 / {{ health ? health.graph.relations.toLocaleString() : '—' }} 关系</div>
         <div style="margin-top:4px">静态演示版 · 只读快照</div>
       </div>
@@ -135,14 +123,12 @@
           <div class="user-chip" @click="userMenu = !userMenu">
             <span class="avatar">{{ auth.user.avatar }}</span>
             <span class="u-name">{{ auth.user.name }}</span>
-            <span class="u-role">{{ roleLabel }}</span>
             <span class="caret">▾</span>
             <div class="user-menu" v-if="userMenu" @click.stop>
               <div class="um-head">
                 <b>{{ auth.user.name }}</b>
                 <span>{{ auth.user.guest ? '游客模式 · 未绑定手机号' : auth.user.phone }}</span>
               </div>
-              <button type="button" @click="switchRole">切换为{{ auth.user.role === 'jobseeker' ? '招聘方' : '求职者' }}</button>
               <button type="button" class="danger" @click="logout">退出登录</button>
             </div>
           </div>
@@ -1056,6 +1042,6 @@
 <script src="vendor/vue.global.prod.js"></script>
 <script src="data.js"></script>
 <script src="qa-data.js"></script>
-<script src="app.js?v=20261224d"></script>
+<script src="app.js?v=20261224e"></script>
 </body>
 </html>

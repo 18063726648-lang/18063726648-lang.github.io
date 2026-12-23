@@ -648,13 +648,22 @@ async function api(path, options = {}) {
 const TYPE_COLORS = ['#2f6bff', '#16a34a', '#f59e0b', '#8b5cf6', '#06b6d4',
   '#ef4444', '#ec4899', '#64748b', '#84cc16', '#f97316'];
 
+function createUser(phone, savedName, guest, loginAt) {
+  const name = guest ? '游客用户'
+    : String(savedName || '').replace(/^(求职者|招聘方)/, '用户') || '用户' + phone.slice(-4);
+  return {
+    phone: phone, name: name, guest: !!guest,
+    avatar: (name.match(/[\u4e00-\u9fa5]/g) || []).slice(-2).join('') || name.slice(0, 2),
+    login_at: loginAt || Date.now()
+  };
+}
+
 createApp({
   data() {
     return {
       nav: 'dashboard',
       // 密码登录
-      auth: { user: null, phone: '', password: '',
-        role: 'jobseeker', error: '', loading: false, users: {} },
+      auth: { user: null, phone: '', password: '', error: '', loading: false, users: {} },
       userMenu: false,
       // 大模型 API 接入（OpenAI 兼容协议）
       llm: { enabled: false, apiKey: '', model: 'deepseek-chat',
@@ -735,9 +744,6 @@ createApp({
     };
   },
   computed: {
-    roleLabel() {
-      return this.auth.user && this.auth.user.role === 'recruiter' ? '招聘方' : '求职者';
-    },
     navTitle() {
       return {
         dashboard: '数据工作台', qa: 'AI 智能问答', diagnose: '求职诊断',
@@ -799,26 +805,17 @@ createApp({
       this.auth.loading = true;
       setTimeout(() => {
         this.auth.loading = false;
-        this.enterApp(phone, this.auth.role);
+        this.enterApp(phone);
       }, 320);
     },
-    quickLogin(role) {
-      this.enterApp('13800001234', role);
-    },
     guestLogin() {
-      this.enterApp('', 'jobseeker', true);
+      this.enterApp('', true);
     },
-    enterApp(phone, role, guest) {
+    enterApp(phone, guest) {
       const users = this.auth.users || {};
       const known = users[phone] || {};
-      const name = guest ? '游客用户'
-        : (known.name || (role === 'recruiter' ? '招聘方' : '求职者') + phone.slice(-4));
-      const user = {
-        phone: phone, name: name, role: role, guest: !!guest,
-        avatar: (name.match(/[\u4e00-\u9fa5]/g) || []).slice(-2).join('') || name.slice(0, 2),
-        login_at: Date.now()
-      };
-      users[phone || 'guest'] = { name: name, role: role };
+      const user = createUser(phone, known.name, guest);
+      users[phone || 'guest'] = { name: user.name };
       this.auth.users = users;
       this.auth.user = user;
       this.auth.error = '';
@@ -828,15 +825,7 @@ createApp({
       try {
         localStorage.setItem('zp_auth', JSON.stringify({ user: user, users: users }));
       } catch (e) { /* 隐私模式下忽略 */ }
-      this.notify(guest ? '已进入游客模式' : '欢迎回来，' + name);
-    },
-    switchRole() {
-      if (!this.auth.user) return;
-      const nav = this.nav;
-      const role = this.auth.user.role === 'recruiter' ? 'jobseeker' : 'recruiter';
-      this.enterApp(this.auth.user.phone, role);
-      this.nav = nav;
-      this.notify('已切换为' + this.roleLabel);
+      this.notify(guest ? '已进入游客模式' : '欢迎回来，' + user.name);
     },
     logout() {
       this.auth.user = null;
@@ -853,8 +842,19 @@ createApp({
         if (!raw) return;
         const saved = JSON.parse(raw);
         if (saved && saved.user) {
-          this.auth.user = saved.user;
-          this.auth.users = saved.users || {};
+          const users = {};
+          Object.entries(saved.users || {}).forEach(([key, value]) => {
+            const oldUser = createUser(key === 'guest' ? '' : key, value && value.name, key === 'guest');
+            users[key] = { name: oldUser.name };
+          });
+          const phone = saved.user.phone || '';
+          const known = users[phone || 'guest'] || {};
+          const user = createUser(phone, saved.user.name || known.name,
+            saved.user.guest, saved.user.login_at);
+          users[phone || 'guest'] = { name: user.name };
+          this.auth.user = user;
+          this.auth.users = users;
+          localStorage.setItem('zp_auth', JSON.stringify({ user: user, users: users }));
         }
       } catch (e) { /* ignore */ }
     },
