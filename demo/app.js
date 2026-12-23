@@ -549,6 +549,10 @@ createApp({
   data() {
     return {
       nav: 'dashboard',
+      // 登录
+      auth: { user: null, mode: 'code', phone: '', code: '', password: '',
+        role: 'jobseeker', error: '', loading: false, countdown: 0, users: {} },
+      userMenu: false,
       health: null,
       builtAt: (window.DEMO_DATA.meta || {}).built_at || '',
       lineage: window.DEMO_DATA.lineage || {},
@@ -625,6 +629,9 @@ createApp({
     };
   },
   computed: {
+    roleLabel() {
+      return this.auth.user && this.auth.user.role === 'recruiter' ? '招聘方' : '求职者';
+    },
     navTitle() {
       return {
         dashboard: '数据工作台', qa: 'AI 智能问答', diagnose: '求职诊断',
@@ -655,6 +662,9 @@ createApp({
       });
     }
   },
+  created() {
+    this.restoreAuth();
+  },
   async mounted() {
     this.initFilterOptions();
     await this.loadOntology();
@@ -667,6 +677,111 @@ createApp({
     this.$nextTick(() => this.drawGraph());
   },
   methods: {
+    /* ---------------- 登录 / 注册 ---------------- */
+    setAuthMode(mode) {
+      this.auth.mode = mode;
+      this.auth.error = '';
+    },
+    sendCode() {
+      if (!/^1[3-9]\d{9}$/.test(this.auth.phone)) {
+        this.auth.error = '请输入正确的 11 位手机号';
+        return;
+      }
+      this.auth.error = '';
+      this.notify('演示验证码：8888');
+      this.auth.countdown = 60;
+      if (this.codeTimer) clearInterval(this.codeTimer);
+      this.codeTimer = setInterval(() => {
+        this.auth.countdown -= 1;
+        if (this.auth.countdown <= 0) {
+          clearInterval(this.codeTimer);
+          this.codeTimer = null;
+        }
+      }, 1000);
+    },
+    doLogin() {
+      const phone = this.auth.phone;
+      if (!/^1[3-9]\d{9}$/.test(phone)) {
+        this.auth.error = '请输入正确的 11 位手机号';
+        return;
+      }
+      if (this.auth.mode === 'code') {
+        if (this.auth.code !== '8888') {
+          this.auth.error = '验证码不正确（演示验证码固定为 8888）';
+          return;
+        }
+      } else if (this.auth.password !== '123456') {
+        this.auth.error = '密码不正确（演示密码固定为 123456）';
+        return;
+      }
+      this.auth.error = '';
+      this.auth.loading = true;
+      setTimeout(() => {
+        this.auth.loading = false;
+        this.enterApp(phone, this.auth.role);
+      }, 320);
+    },
+    quickLogin(role) {
+      this.enterApp('13800001234', role);
+    },
+    guestLogin() {
+      this.enterApp('', 'jobseeker', true);
+    },
+    enterApp(phone, role, guest) {
+      const users = this.auth.users || {};
+      const known = users[phone] || {};
+      const name = guest ? '游客用户'
+        : (known.name || (role === 'recruiter' ? '招聘方' : '求职者') + phone.slice(-4));
+      const user = {
+        phone: phone, name: name, role: role, guest: !!guest,
+        avatar: (name.match(/[\u4e00-\u9fa5]/g) || []).slice(-2).join('') || name.slice(0, 2),
+        login_at: Date.now()
+      };
+      users[phone || 'guest'] = { name: name, role: role };
+      this.auth.users = users;
+      this.auth.user = user;
+      this.auth.error = '';
+      this.auth.code = '';
+      this.auth.password = '';
+      this.auth.countdown = 0;
+      if (this.codeTimer) { clearInterval(this.codeTimer); this.codeTimer = null; }
+      this.userMenu = false;
+      this.nav = 'dashboard';
+      try {
+        localStorage.setItem('zp_auth', JSON.stringify({ user: user, users: users }));
+      } catch (e) { /* 隐私模式下忽略 */ }
+      this.notify(guest ? '已进入游客模式' : '欢迎回来，' + name);
+    },
+    switchRole() {
+      if (!this.auth.user) return;
+      const nav = this.nav;
+      const role = this.auth.user.role === 'recruiter' ? 'jobseeker' : 'recruiter';
+      this.enterApp(this.auth.user.phone, role);
+      this.nav = nav;
+      this.notify('已切换为' + this.roleLabel);
+    },
+    logout() {
+      this.auth.user = null;
+      this.userMenu = false;
+      this.auth.mode = 'code';
+      this.auth.phone = '';
+      this.auth.code = '';
+      this.auth.password = '';
+      this.auth.error = '';
+      try { localStorage.removeItem('zp_auth'); } catch (e) { /* ignore */ }
+      this.notify('已退出登录');
+    },
+    restoreAuth() {
+      try {
+        const raw = localStorage.getItem('zp_auth');
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (saved && saved.user) {
+          this.auth.user = saved.user;
+          this.auth.users = saved.users || {};
+        }
+      } catch (e) { /* ignore */ }
+    },
     notify(msg) {
       this.toast = msg;
       setTimeout(() => { if (this.toast === msg) this.toast = ''; }, 3200);
