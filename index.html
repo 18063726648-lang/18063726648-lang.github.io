@@ -47,6 +47,9 @@
     overflow:auto;font-size:13px;color:#c9d7f2;margin:10px 0 0}
   footer{margin:52px 0 40px;color:#64748b;font-size:12.5px;border-top:1px solid var(--line);padding-top:18px}
   .tagline{color:#7c8ca6;font-size:13px}
+  .modules{display:flex;flex-wrap:wrap;gap:9px;margin-top:10px}
+  .modules span{font-size:12.5px;color:#cfe0ff;background:#132344;border:1px solid #263a63;
+    padding:6px 13px;border-radius:999px}
   @media (max-width:860px){
     .metrics{grid-template-columns:repeat(2,1fr)}
     .cards{grid-template-columns:1fr}
@@ -64,8 +67,12 @@
       MapReduce 两阶段并行构建、K-Means 实体对齐、PageRank + 社区摘要 + 关系路径三路证据检索，
       答案逐句标注引用编号，证据不足时主动拒答；同时提供图谱维护与运营反馈闭环。
     </p>
+    <p class="lead" style="margin-top:10px">
+      系统控制台包含数据工作台、AI 智能问答、求职诊断、职位检索、知识图谱、图谱维护、运营分析、系统架构八大模块。
+    </p>
     <div class="actions">
       <a class="btn primary" href="./demo/">进入在线演示</a>
+      <a class="btn ghost" href="./api-docs/">查看 API 文档</a>
       <a class="btn ghost" href="https://github.com/18063726648-lang/graphrag-recruit" target="_blank" rel="noopener">查看源码仓库</a>
     </div>
     <div class="hint">在线演示为静态快照版（无需服务器）：支持任意招聘问题的浏览器本地检索与可溯源回答，示例问题保留原始后端结果。</div>
@@ -88,6 +95,23 @@
       <div class="metric">
         <div class="num">0.82<small>平均置信度</small></div>
         <div class="label">拒答率 6.8% · 平均时延 291 ms</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h3>系统功能模块 <em>八大模块</em></h3>
+      <p>从数据看板到图谱维护再到运营闭环，覆盖招聘知识服务的完整使用路径。</p>
+      <div class="modules">
+        <span>数据工作台</span>
+        <span>AI 智能问答</span>
+        <span>求职诊断</span>
+        <span>职位检索</span>
+        <span>知识图谱</span>
+        <span>图谱维护</span>
+        <span>运营分析</span>
+        <span>系统架构</span>
       </div>
     </div>
   </section>
