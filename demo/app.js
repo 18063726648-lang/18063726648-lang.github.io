@@ -652,9 +652,9 @@ createApp({
   data() {
     return {
       nav: 'dashboard',
-      // 登录
-      auth: { user: null, mode: 'code', phone: '', code: '', password: '',
-        role: 'jobseeker', error: '', loading: false, countdown: 0, users: {} },
+      // 密码登录
+      auth: { user: null, phone: '', password: '',
+        role: 'jobseeker', error: '', loading: false, users: {} },
       userMenu: false,
       // 大模型 API 接入（OpenAI 兼容协议）
       llm: { enabled: false, apiKey: '', model: 'deepseek-chat',
@@ -784,40 +784,14 @@ createApp({
     this.$nextTick(() => this.drawGraph());
   },
   methods: {
-    /* ---------------- 登录 / 注册 ---------------- */
-    setAuthMode(mode) {
-      this.auth.mode = mode;
-      this.auth.error = '';
-    },
-    sendCode() {
-      if (!/^1[3-9]\d{9}$/.test(this.auth.phone)) {
-        this.auth.error = '请输入正确的 11 位手机号';
-        return;
-      }
-      this.auth.error = '';
-      this.notify('演示验证码：8888');
-      this.auth.countdown = 60;
-      if (this.codeTimer) clearInterval(this.codeTimer);
-      this.codeTimer = setInterval(() => {
-        this.auth.countdown -= 1;
-        if (this.auth.countdown <= 0) {
-          clearInterval(this.codeTimer);
-          this.codeTimer = null;
-        }
-      }, 1000);
-    },
+    /* ---------------- 密码登录 ---------------- */
     doLogin() {
       const phone = this.auth.phone;
       if (!/^1[3-9]\d{9}$/.test(phone)) {
         this.auth.error = '请输入正确的 11 位手机号';
         return;
       }
-      if (this.auth.mode === 'code') {
-        if (this.auth.code !== '8888') {
-          this.auth.error = '验证码不正确（演示验证码固定为 8888）';
-          return;
-        }
-      } else if (this.auth.password !== '123456') {
+      if (this.auth.password !== '123456') {
         this.auth.error = '密码不正确（演示密码固定为 123456）';
         return;
       }
@@ -848,10 +822,7 @@ createApp({
       this.auth.users = users;
       this.auth.user = user;
       this.auth.error = '';
-      this.auth.code = '';
       this.auth.password = '';
-      this.auth.countdown = 0;
-      if (this.codeTimer) { clearInterval(this.codeTimer); this.codeTimer = null; }
       this.userMenu = false;
       this.nav = 'dashboard';
       try {
@@ -870,9 +841,7 @@ createApp({
     logout() {
       this.auth.user = null;
       this.userMenu = false;
-      this.auth.mode = 'code';
       this.auth.phone = '';
-      this.auth.code = '';
       this.auth.password = '';
       this.auth.error = '';
       try { localStorage.removeItem('zp_auth'); } catch (e) { /* ignore */ }
