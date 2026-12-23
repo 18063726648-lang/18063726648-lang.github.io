@@ -836,7 +836,19 @@ createApp({
       this.search = { q: '', city: '', skill: '', minSalary: '', experience: '', education: '' };
       this.searchLimit = 20;
     },
-    selectJob(job) { this.selectedJob = job; },
+    selectJob(job) {
+      this.selectedJob = job;
+      this.$nextTick(() => {
+        const el = this.$refs.detailPanel;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const topLimit = 76;
+        const bottomLimit = window.innerHeight - 120;
+        if (r.top < topLimit || r.top > bottomLimit) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    },
     fmtSalary(job) {
       return job.salaryText || '面议';
     },

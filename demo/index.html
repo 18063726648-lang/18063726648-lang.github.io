@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>智聘 · 招聘知识诊断智能问答系统</title>
-<link rel="stylesheet" href="styles.css?v=20261223">
+<link rel="stylesheet" href="styles.css?v=20261223b">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -463,7 +463,7 @@
               </div>
             </div>
 
-            <div class="card">
+            <div class="card detail-panel" ref="detailPanel">
               <div class="card-head"><h3>职位详情</h3><span class="tag" v-if="selectedJob">来源：{{ (selectedJob.sources[0] || {}).doc_title || '图谱快照' }}</span></div>
               <div v-if="selectedJob">
                 <div class="detail-box">
@@ -934,6 +934,6 @@
 <script src="vendor/vue.global.prod.js"></script>
 <script src="data.js"></script>
 <script src="qa-data.js"></script>
-<script src="app.js?v=20261223"></script>
+<script src="app.js?v=20261223b"></script>
 </body>
 </html>

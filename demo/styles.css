@@ -181,6 +181,8 @@ pre{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:10
 .job-card .desc{font-size:12.5px;color:#4b5563;margin-top:7px;display:-webkit-box;
   -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .detail-box{border:1px solid var(--line);border-radius:11px;padding:16px;background:#fff}
+.detail-panel{position:sticky;top:84px;align-self:start;max-height:calc(100vh - 104px);overflow:auto}
+.detail-panel .card-head{position:sticky;top:0;background:#fff;z-index:2;padding-bottom:8px}
 .detail-box h4{font-size:15px;margin-bottom:6px}
 .kv{margin:7px 0;font-size:13px}
 .kv b{color:#374151;display:inline-block;min-width:76px}
@@ -252,6 +254,7 @@ canvas:active{cursor:grabbing}
   .topbar{padding:10px 14px}
   .grid.three,.grid.four,.stat-grid{grid-template-columns:1fr 1fr}
   .lineage{grid-template-columns:1fr 1fr}
+  .detail-panel{position:static;max-height:none;overflow:visible}
   .graph-stage{flex-direction:column}
   .side-panel{width:100%}
 }
