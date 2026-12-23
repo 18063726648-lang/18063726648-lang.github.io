@@ -372,6 +372,115 @@
       relevance: 0.94, sources: start.sources };
   }
 
+  /* ---------------- 语义扩展兜底：实体未命中时也给出可溯源回答，不直接拒答 ---------------- */
+  const MAJOR_SKILLS = {
+    '软件工程': ['Java', 'Python', '前端', '后端', '测试', '数据库', 'C++'],
+    '计算机科学': ['Java', 'Python', '算法', 'Linux', '数据库', 'C++'],
+    '计算机': ['Java', 'Python', '算法', 'Linux', '数据库'],
+    '大数据': ['Hadoop', 'Spark', 'Hive', 'Python', 'SQL', '数据仓库'],
+    '数据科学': ['数据分析', 'Python', 'SQL', '机器学习'],
+    '人工智能': ['机器学习', '深度学习', 'Python', '算法', 'PyTorch'],
+    '电子信息': ['嵌入式', 'C++', 'Linux', '单片机'],
+    '通信': ['通信', 'C++', 'Linux', '嵌入式'],
+    '自动化': ['嵌入式', 'C++', 'PLC'],
+    '数学': ['算法', 'Python', '数据分析', '机器学习'],
+    '统计': ['数据分析', 'SQL', 'Python', '机器学习'],
+    '市场营销': ['市场', '运营', '销售'],
+    '电子商务': ['运营', '数据分析', '新媒体'],
+    '会计': ['财务', '会计'],
+    '机械': ['机械', '结构'],
+    '英语': ['翻译', '外贸']
+  };
+  const QA_STOP_WORDS = ['专业', '学生', '毕业', '就业', '找工作', '什么工作', '哪些', '怎么',
+    '如何', '应该', '可以', '适合', '目前', '现在', '一般', '这个', '那个', '问题', '请问',
+    '推荐', '岗位', '职位', '工作', '方向', '前景', '情况', '需要', '要求', '掌握', '学习'];
+
+  function softAnswer(question, intentInfo, t0) {
+    const lower = question.toLowerCase();
+    const tokens = [];
+    Object.keys(MAJOR_SKILLS).forEach(major => {
+      if (question.indexOf(major) >= 0) tokens.push.apply(tokens, MAJOR_SKILLS[major]);
+    });
+    Q_NODES.forEach(n => {
+      if (n.type === 'Skill' && n.name.length >= 2 && lower.indexOf(n.name.toLowerCase()) >= 0)
+        tokens.push(n.name);
+    });
+    const uniq = Array.from(new Set(tokens))
+      .filter(t => t && QA_STOP_WORDS.indexOf(t) < 0);
+    const scored = [];
+    if (uniq.length) {
+      JOB_CATALOG.forEach(job => {
+        const hay = (job.name + ' ' + job.keyword + ' ' + job.skills.join(' ') + ' ' +
+          (job.description || '')).toLowerCase();
+        let hit = 0;
+        uniq.forEach(t => { if (hay.indexOf(String(t).toLowerCase()) >= 0) hit += 1; });
+        if (hit) scored.push({ job: job, hit: hit });
+      });
+      scored.sort((a, b) => b.hit - a.hit || b.job.salaryMax - a.job.salaryMax);
+    }
+
+    const major = Object.keys(MAJOR_SKILLS).find(k => question.indexOf(k) >= 0);
+    if (scored.length) {
+      // 命中多个技能词的职位优先，避免仅靠通用词命中的噪声结果
+      const strong = scored.filter(x => x.hit >= 2);
+      const pool = strong.length >= 3 ? strong : scored;
+      const top = pool.slice(0, 4);
+      const stat = { channel: 'community', channel_label: '语义扩展', relevance: 0.9,
+        text: '按「专业 / 关键词 → 技能」扩展（' + uniq.slice(0, 5).join('、') +
+          '）共匹配 ' + pool.length + ' 个职位' };
+      const evidence = [stat].concat(top.map(x => ({
+        channel: 'semantic', channel_label: '语义扩展',
+        text: x.job.name + '｜' + (x.job.city || '城市未知') + '｜' + (x.job.company || '企业未收录') +
+          '｜薪资 ' + (x.job.salaryText || '面议') +
+          (x.job.skills.length ? '｜技能 ' + x.job.skills.slice(0, 4).join('/') : ''),
+        relevance: Math.min(0.86, 0.56 + x.hit * 0.07),
+        sources: x.job.sources
+      })));
+      const lead = major
+        ? '问题中的“' + major + '”没有直接作为图谱实体收录，我按「专业 → 技能」扩展（' +
+          uniq.slice(0, 5).join('、') + '）在图谱中做了语义匹配，代表性职位如下：'
+        : '没有直接命中实体，我按关键词扩展（' + uniq.slice(0, 5).join('、') +
+          '）做了语义匹配，代表性职位如下：';
+      const answer = lead + top.map((x, i) => x.job.name + '（' + (x.job.city || '城市未知') +
+        '，' + (x.job.salaryText || '面议') + '）[E' + (i + 2) + ']').join('；') +
+        '。同类职位图谱中共 ' + pool.length + ' 个 [E1]，可到「职位检索」查看完整要求，' +
+        '或在「求职诊断」录入技能获取匹配度。';
+      const result = makeResult(question, intentInfo, [], evidence, answer, false, '', t0);
+      result.generator = 'browser-graph-semantic-fallback';
+      return result;
+    }
+
+    // 没有可扩展线索：用图谱统计给出通用就业建议（仍给证据，不拒答）
+    const cityCount = {}, skillCount = {};
+    JOB_CATALOG.forEach(job => {
+      if (job.city) cityCount[job.city] = (cityCount[job.city] || 0) + 1;
+      job.skills.forEach(s => { skillCount[s] = (skillCount[s] || 0) + 1; });
+    });
+    const topCity = Object.entries(cityCount).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const topSkill = Object.entries(skillCount).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const withSalary = JOB_CATALOG.filter(j => j.salaryMax > 0);
+    const avg = withSalary.length
+      ? Math.round(withSalary.reduce((s, j) => s + j.salaryMax, 0) / withSalary.length) : 0;
+    const evidence = [
+      { channel: 'community', channel_label: '图谱统计', relevance: 0.9,
+        text: '图谱共收录 ' + JOB_CATALOG.length + ' 个职位，覆盖 ' +
+          Object.keys(skillCount).length + ' 类技能' },
+      { channel: 'community', channel_label: '图谱统计', relevance: 0.88,
+        text: '需求最高的技能：' + topSkill.map(x => x[0] + ' ' + x[1] + ' 个职位').join('、') },
+      { channel: 'community', channel_label: '图谱统计', relevance: 0.86,
+        text: '职位最多的城市：' + topCity.map(x => x[0] + ' ' + x[1] + ' 个').join('、') +
+          '，平均月薪约 ' + Math.round(avg / 1000) + 'K' }
+    ];
+    const answer = '这个问题没有直接匹配到图谱中的职位或技能实体，以下是基于图谱统计的通用建议：' +
+      '当前图谱覆盖 ' + JOB_CATALOG.length + ' 个职位 [E1]；需求最高的技能是 ' +
+      topSkill.map(x => x[0]).join('、') + ' [E2]；职位主要集中在 ' +
+      topCity.map(x => x[0]).join('、') + '，平均月薪约 ' + Math.round(avg / 1000) + 'K [E3]。' +
+      '可以把问题说得更具体，例如“软件工程专业适合什么职位”“数据分析师需要哪些技能”。';
+    const result = makeResult(question, intentInfo, [], evidence, answer, false, '', t0);
+    result.generator = 'browser-graph-stat-fallback';
+    return result;
+  }
+
   function freeAnswer(question) {
     const t0 = performance.now();
     let intentInfo = detectIntent(question);
@@ -394,13 +503,9 @@
       if (ev) return makeResult(question, intentInfo, [], [ev], ev.text + ' [E1]。', false, '', t0);
     }
     if (!entities.length)
-      return makeResult(question, intentInfo, [], [],
-        '根据现有知识图谱无法确定该问题：未检索到与问题相关的实体，请补充职位、技能、企业或城市名称。',
-        true, '未在知识图谱中链接到相关实体', t0);
+      return softAnswer(question, intentInfo, t0);
     if (entities[0].lexical_score < 0.45)
-      return makeResult(question, intentInfo, entities, [],
-        '根据现有知识图谱无法确定该问题：实体链接置信度不足，请换一种问法或补充完整名称。',
-        true, '实体链接置信度不足', t0);
+      return softAnswer(question, intentInfo, t0);
     if (intentInfo.intent === 'recommend') {
       const result = answerJobs(question, intentInfo, entities, t0);
       if (result) return result;
@@ -415,9 +520,7 @@
     // 关系证据不足时，退回职位证据（含薪资、城市、企业、技能）
     const jobFallback = answerJobs(question, intentInfo, entities, t0);
     if (jobFallback) return jobFallback;
-    return makeResult(question, intentInfo, entities, [],
-      '根据现有知识图谱无法确定该问题：已找到相关实体，但缺少回答该问题所需的关系证据。',
-      true, '实体存在但缺少对应类型的关系证据', t0);
+    return softAnswer(question, intentInfo, t0);
   }
   window.__freeAnswer = freeAnswer;
 
@@ -553,6 +656,9 @@ createApp({
       auth: { user: null, mode: 'code', phone: '', code: '', password: '',
         role: 'jobseeker', error: '', loading: false, countdown: 0, users: {} },
       userMenu: false,
+      // 大模型 API 接入（OpenAI 兼容协议）
+      llm: { enabled: false, apiKey: '', model: 'deepseek-chat',
+        baseUrl: 'https://api.deepseek.com/v1', show: false, testing: false, status: '' },
       health: null,
       builtAt: (window.DEMO_DATA.meta || {}).built_at || '',
       lineage: window.DEMO_DATA.lineage || {},
@@ -664,6 +770,7 @@ createApp({
   },
   created() {
     this.restoreAuth();
+    this.restoreLlm();
   },
   async mounted() {
     this.initFilterOptions();
@@ -781,6 +888,108 @@ createApp({
           this.auth.users = saved.users || {};
         }
       } catch (e) { /* ignore */ }
+    },
+
+    /* ---------------- 大模型 API 接入（OpenAI 兼容） ---------------- */
+    restoreLlm() {
+      try {
+        const raw = localStorage.getItem('zp_llm');
+        if (!raw) return;
+        const cfg = JSON.parse(raw);
+        this.llm.baseUrl = cfg.baseUrl || this.llm.baseUrl;
+        this.llm.model = cfg.model || this.llm.model;
+        this.llm.apiKey = cfg.apiKey || '';
+        this.llm.enabled = !!this.llm.apiKey;
+      } catch (e) { /* ignore */ }
+    },
+    saveLlm() {
+      if (!this.llm.apiKey.trim()) {
+        this.llm.status = '请填写 API Key';
+        return;
+      }
+      this.llm.status = '';
+      this.llm.enabled = true;
+      try {
+        localStorage.setItem('zp_llm', JSON.stringify({ baseUrl: this.llm.baseUrl,
+          model: this.llm.model, apiKey: this.llm.apiKey }));
+      } catch (e) { /* ignore */ }
+      this.llm.show = false;
+      this.notify('已启用大模型：' + this.llm.model);
+    },
+    disableLlm() {
+      this.llm.enabled = false;
+      this.llm.apiKey = '';
+      this.llm.status = '';
+      this.llm.show = false;
+      try { localStorage.removeItem('zp_llm'); } catch (e) { /* ignore */ }
+      this.notify('已切换回本地图谱模式');
+    },
+    async callLlm(messages, timeoutMs) {
+      const base = (this.llm.baseUrl || '').replace(/\/+$/, '');
+      const url = /\/chat\/completions$/.test(base) ? base : base + '/chat/completions';
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs || 45000);
+      try {
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + this.llm.apiKey },
+          body: JSON.stringify({ model: this.llm.model, temperature: 0.3,
+            messages: messages }),
+          signal: ctrl.signal
+        });
+        if (!resp.ok) {
+          let detail = '';
+          try { detail = (await resp.json()).error.message; } catch (e) { /* ignore */ }
+          throw new Error('HTTP ' + resp.status + (detail ? '：' + detail : ''));
+        }
+        const data = await resp.json();
+        const msg = data.choices && data.choices[0] && data.choices[0].message;
+        return (msg && msg.content ? msg.content : '').trim();
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    async testLlm() {
+      if (!this.llm.apiKey.trim()) {
+        this.llm.status = '请先填写 API Key';
+        return;
+      }
+      this.llm.testing = true;
+      this.llm.status = '正在测试连接…';
+      try {
+        const txt = await this.callLlm([{ role: 'user', content: '只回复两个字：可用' }], 30000);
+        this.llm.status = txt ? '连接成功，模型返回：' + txt.slice(0, 40) : '连接成功（返回为空）';
+      } catch (e) {
+        this.llm.status = '连接失败：' + e.message +
+          '（若是 CORS 限制，请填写允许跨域的代理地址）';
+      } finally {
+        this.llm.testing = false;
+      }
+    },
+    llmContext(result) {
+      const lines = (result.evidence || []).slice(0, 8).map(ev => '[' + ev.id + '] ' + ev.text);
+      const d = this.dash;
+      if (d && d.jobCount) {
+        lines.push('[统计] 图谱覆盖 ' + d.jobCount + ' 个职位，平均月薪约 ' +
+          (d.avgSalary ? Math.round(d.avgSalary / 1000) : 0) + 'K；技能需求前列：' +
+          (d.skillTop || []).slice(0, 5).map(x => x.name).join('、') +
+          '；城市分布前列：' + (d.cityTop || []).slice(0, 5).map(x => x.name).join('、'));
+      }
+      return lines.join('\n');
+    },
+    async llmAnswer(question, result) {
+      const sys = '你是招聘领域的知识图谱问答助手。只能依据【图谱证据】作答，引用证据编号如 [E1]；' +
+        '证据不足时给出保守的通用就业建议，并说明这是推断；不要编造公司、薪资或统计数字；' +
+        '回答控制在 260 字内，使用简体中文。';
+      const user = '【图谱证据】\n' + (this.llmContext(result) || '（无）') +
+        '\n\n【用户问题】' + question;
+      const text = await this.callLlm([
+        { role: 'system', content: sys },
+        { role: 'user', content: user }
+      ]);
+      if (!text) throw new Error('返回内容为空');
+      return text;
     },
     notify(msg) {
       this.toast = msg;
@@ -917,6 +1126,16 @@ createApp({
             retry.answer = '（已结合上一轮问题「' + this.lastQuestion + '」）' + retry.answer;
             retry.question = q;
             res = retry;
+          }
+        }
+        // 已配置大模型：用图谱证据做 RAG 生成，失败自动回退本地答案
+        if (!res.rejected && this.llm.enabled && this.llm.apiKey) {
+          try {
+            const text = await this.llmAnswer(q, res);
+            res = Object.assign({}, res, { answer: text,
+              generator: 'llm+' + this.llm.model });
+          } catch (e) {
+            this.notify('大模型调用失败，已回退本地图谱回答：' + e.message);
           }
         }
         this.qaResult = res;

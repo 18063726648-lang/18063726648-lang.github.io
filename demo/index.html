@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>智聘 · 招聘知识诊断智能问答系统</title>
-<link rel="stylesheet" href="styles.css?v=20261224a">
+<link rel="stylesheet" href="styles.css?v=20261224c">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -297,6 +297,10 @@
                 <span class="pill green">GraphRAG</span>
                 <span class="pill gray">多轮会话</span>
                 <div class="more">
+                  <span class="pill" :class="llm.enabled ? 'green' : 'gray'">
+                    {{ llm.enabled ? '大模型 · ' + llm.model : '本地图谱模式' }}
+                  </span>
+                  <button class="btn soft sm" @click="llm.status=''; llm.show = true">模型接入</button>
                   <button class="btn ghost sm" @click="clearChat">清空会话</button>
                 </div>
               </div>
@@ -306,7 +310,7 @@
                   <div class="bubble">
                     <p>你好，我是招聘知识诊断助手。我会先在你的招聘知识图谱中做实体链接与关系检索，再基于证据生成可追溯的回答。</p>
                     <p class="tiny muted" style="margin-top:6px">
-                      支持自由提问，也可以点击下方示例；证据不足时我会明确拒答，不编造数据。
+                      支持自由提问，也可以点击下方示例；即使问题没有精确命中实体，我也会基于图谱关系与统计给出可溯源的建议。接入大模型后可得到更自然的表述。
                     </p>
                   </div>
                 </div>
@@ -319,6 +323,8 @@
                         {{ m.result.rejected ? '已拒答' : '置信度 ' + m.result.confidence }}
                       </span>
                       <span class="pill gray">{{ m.result.latency_ms }} ms</span>
+                      <span class="pill" v-if="m.result.generator && m.result.generator.indexOf('llm') === 0">大模型生成</span>
+                      <span class="pill gray" v-else-if="m.result.generator && m.result.generator.indexOf('fallback') > 0">语义扩展</span>
                     </div>
                     <div class="answer-text" v-html="renderAnswer(m.text)"></div>
                     <div class="ev-mini" v-if="m.result && m.result.evidence.length">
@@ -380,7 +386,9 @@
                   <span class="pill" v-for="e in qaResult.entities" :key="e.id">
                     {{ e.name }} · {{ e.type_label }} ({{ e.link_score }})
                   </span>
-                  <span class="tiny muted" v-if="!qaResult.entities.length">无命中实体</span>
+                  <span class="tiny muted" v-if="!qaResult.entities.length">
+                    {{ qaResult.generator && qaResult.generator.indexOf('fallback') > 0 ? '未精确命中实体 · 已按语义扩展作答' : '无命中实体' }}
+                  </span>
                 </div>
                 <div class="check-line">
                   引用：{{ qaResult.citations.cited.join(', ') || '无' }}；
@@ -1021,12 +1029,48 @@
     </div>
   </div>
 
+  <div class="modal-mask" v-if="llm.show" @click.self="llm.show = false">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>接入大模型 API</h3>
+        <button class="modal-x" @click="llm.show = false">×</button>
+      </div>
+      <p class="tiny muted" style="margin:0 0 14px">
+        兼容 OpenAI <b>/chat/completions</b> 协议：DeepSeek、通义千问兼容模式、本地 vLLM / Ollama 均可。
+        API Key 仅保存在本机浏览器，不会上传到任何服务器；回答始终会带上图谱证据编号。
+      </p>
+      <label class="auth-field">
+        <span>接口地址</span>
+        <input v-model.trim="llm.baseUrl" placeholder="https://api.deepseek.com/v1"/>
+      </label>
+      <label class="auth-field">
+        <span>模型名称</span>
+        <input v-model.trim="llm.model" placeholder="deepseek-chat"/>
+      </label>
+      <label class="auth-field">
+        <span>API Key</span>
+        <input type="password" v-model.trim="llm.apiKey" placeholder="sk-..."/>
+      </label>
+      <div class="auth-error" v-if="llm.status">{{ llm.status }}</div>
+      <div class="row" style="margin-top:4px">
+        <button class="btn primary" @click="saveLlm">保存并启用</button>
+        <button class="btn ghost" :disabled="llm.testing" @click="testLlm">
+          {{ llm.testing ? '测试中…' : '测试连接' }}
+        </button>
+        <button class="btn ghost" v-if="llm.enabled" @click="disableLlm">关闭大模型</button>
+      </div>
+      <div class="tiny muted" style="margin-top:12px">
+        未接入或调用失败时，系统会自动使用浏览器内的图谱检索与语义扩展作答，不会出现“无法回答”的中断。
+      </div>
+    </div>
+  </div>
+
   <div class="toast" v-if="toast">{{ toast }}</div>
 </div>
 
 <script src="vendor/vue.global.prod.js"></script>
 <script src="data.js"></script>
 <script src="qa-data.js"></script>
-<script src="app.js?v=20261224a"></script>
+<script src="app.js?v=20261224c"></script>
 </body>
 </html>

@@ -296,6 +296,19 @@ canvas:active{cursor:grabbing}
 .user-menu button:hover{background:#f4f7ff;color:var(--brand)}
 .user-menu button.danger:hover{background:#fdecec;color:#c0392b}
 
+/* ---------------- 大模型接入弹层 ---------------- */
+.modal-mask{position:fixed;inset:0;background:#0f172a66;display:grid;place-items:center;
+  padding:24px;z-index:120}
+.modal{width:100%;max-width:460px;background:#fff;border-radius:16px;padding:22px 24px;
+  box-shadow:0 24px 60px #0f172a3d;max-height:90vh;overflow:auto}
+.modal-head{display:flex;align-items:center;margin-bottom:10px}
+.modal-head h3{font-size:16px}
+.modal-x{margin-left:auto;background:none;border:none;font-size:20px;line-height:1;color:var(--muted);
+  cursor:pointer;padding:0 2px}
+.modal-x:hover{color:var(--ink)}
+.modal .auth-field{margin-bottom:12px}
+.modal .auth-field input{width:100%}
+
 @media (max-width:1180px){
   .kpi-grid{grid-template-columns:repeat(2,1fr)}
   .qa-layout{grid-template-columns:1fr}
