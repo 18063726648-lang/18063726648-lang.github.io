@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# 运行期数据（体积大，可由构建脚本重新生成）
+backend/data/real/
+backend/data/state/
+backend/data/state_smoke/
+backend/data/logs/
+
+# 日志与临时文件
+*.log
+*.tmp
+.cache/
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
