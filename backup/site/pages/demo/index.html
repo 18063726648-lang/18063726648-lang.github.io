@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智聘 · 招聘知识诊断智能问答系统</title>
+<link rel="stylesheet" href="styles.css?v=20261224e">
+</head>
+<body>
+<div id="app" v-cloak>
+  <!-- ================= 登录 / 注册 ================= -->
+  <div class="auth-wrap" v-if="!auth.user">
+    <div class="auth-shell">
+      <div class="auth-brand">
+        <div class="brand-row">
+          <div class="logo-lg">聘</div>
+          <div>
+            <b>智聘 · GraphRAG</b>
+            <span>招聘知识诊断智能问答系统</span>
+          </div>
+        </div>
+        <h2>让每一次求职，<br/>都有图谱证据支撑</h2>
+        <ul class="auth-points">
+          <li><i>◆</i>招聘知识图谱 {{ health ? health.graph.entities.toLocaleString() : '14,047' }} 实体 · {{ health ? health.graph.relations.toLocaleString() : '69,638' }} 关系</li>
+          <li><i>◆</i>GraphRAG 三路证据检索，回答逐句 [En] 可溯源</li>
+          <li><i>◆</i>职位诊断 · 技能缺口 · 城市与薪资洞察</li>
+        </ul>
+        <div class="auth-foot">本科毕业设计 · 静态演示版（无需后端）</div>
+      </div>
+
+      <div class="auth-form">
+        <div class="auth-title">密码登录</div>
+        <div class="auth-sub">使用手机号和密码登录，未注册手机号将自动创建账号</div>
+
+        <label class="auth-field">
+          <span>手机号</span>
+          <input v-model.trim="auth.phone" maxlength="11" inputmode="numeric"
+                 placeholder="请输入 11 位手机号" @keyup.enter="doLogin"/>
+        </label>
+
+        <label class="auth-field">
+          <span>登录密码</span>
+          <input type="password" v-model="auth.password" placeholder="演示密码 123456" @keyup.enter="doLogin"/>
+        </label>
+
+        <div class="auth-error" v-if="auth.error">{{ auth.error }}</div>
+
+        <button type="button" class="btn primary auth-submit" :disabled="auth.loading" @click="doLogin">
+          {{ auth.loading ? '登录中…' : '登录' }}
+        </button>
+
+        <div class="auth-alt">
+          <button type="button" @click="guestLogin">游客浏览</button>
+        </div>
+
+        <div class="auth-note">
+          演示说明：登录密码固定为 <b>123456</b>；
+          账号仅保存在本机浏览器（localStorage），不上传任何服务器。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="layout" v-else>
+    <!-- ================= 侧边栏 ================= -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">聘</div>
+        <div>
+          <h1>智聘 · GraphRAG</h1>
+          <div class="sub">招聘知识诊断系统</div>
+        </div>
+      </div>
+      <div class="menu">
+        <div class="group">总览</div>
+        <button :class="{active: nav==='dashboard'}" @click="switchNav('dashboard')">
+          <span class="ico">▦</span>数据工作台
+        </button>
+        <div class="group">智能服务</div>
+        <button :class="{active: nav==='qa'}" @click="switchNav('qa')">
+          <span class="ico">◍</span>AI 智能问答
+        </button>
+        <button :class="{active: nav==='diagnose'}" @click="switchNav('diagnose')">
+          <span class="ico">◎</span>求职诊断
+        </button>
+        <button :class="{active: nav==='search'}" @click="switchNav('search')">
+          <span class="ico">⌕</span>职位检索
+        </button>
+        <div class="group">知识库</div>
+        <button :class="{active: nav==='graph'}" @click="switchNav('graph')">
+          <span class="ico">⊛</span>知识图谱
+        </button>
+        <button :class="{active: nav==='kb'}" @click="switchNav('kb')">
+          <span class="ico">▤</span>图谱维护
+        </button>
+        <div class="group">运营与系统</div>
+        <button :class="{active: nav==='ops'}" @click="switchNav('ops')">
+          <span class="ico">◔</span>运营分析
+        </button>
+        <button :class="{active: nav==='arch'}" @click="switchNav('arch')">
+          <span class="ico">⌘</span>系统架构
+        </button>
+      </div>
+      <div class="side-foot">
+        <div><b>{{ auth.user.name }}</b></div>
+        <div style="margin-top:4px">{{ health ? health.graph.entities.toLocaleString() : '—' }} 实体 / {{ health ? health.graph.relations.toLocaleString() : '—' }} 关系</div>
+        <div style="margin-top:4px">静态演示版 · 只读快照</div>
+      </div>
+    </aside>
+
+    <!-- ================= 主区域 ================= -->
+    <div class="main">
+      <div class="topbar">
+        <div>
+          <div class="crumb">招聘知识服务 / {{ navTitle }}</div>
+          <div class="title">{{ navTitle }}</div>
+        </div>
+        <div class="right">
+          <span class="pill">{{ health ? (health.graph_backend === 'neo4j+memory' ? 'Neo4j + 内存镜像' : '内存图模式') : '检测中' }}</span>
+          <span class="pill" :class="health && health.llm.available ? 'green' : 'gray'">
+            {{ health ? (health.llm.available ? '通义千问在线' : '离线证据生成器') : '检测中' }}
+          </span>
+          <div class="user-chip" @click="userMenu = !userMenu">
+            <span class="avatar">{{ auth.user.avatar }}</span>
+            <span class="u-name">{{ auth.user.name }}</span>
+            <span class="caret">▾</span>
+            <div class="user-menu" v-if="userMenu" @click.stop>
+              <div class="um-head">
+                <b>{{ auth.user.name }}</b>
+                <span>{{ auth.user.guest ? '游客模式 · 未绑定手机号' : auth.user.phone }}</span>
+              </div>
+              <button type="button" class="danger" @click="logout">退出登录</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="content">
+        <!-- ============ 数据工作台 ============ -->
+        <section v-show="nav==='dashboard'">
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div class="label">原始招聘记录</div>
+              <div class="num">{{ (lineage.total_rows || 0).toLocaleString() }}</div>
+              <div class="hint">{{ lineage.source_name || '人工智能招聘大数据.xlsx' }}</div>
+            </div>
+            <div class="kpi">
+              <div class="label">图谱实体 / 关系</div>
+              <div class="num">{{ health ? health.graph.entities.toLocaleString() : '—' }}</div>
+              <div class="hint">关系 {{ health ? health.graph.relations.toLocaleString() : '—' }} 条</div>
+            </div>
+            <div class="kpi">
+              <div class="label">覆盖职位</div>
+              <div class="num">{{ dash.jobCount.toLocaleString() }}</div>
+              <div class="hint">按城市分层抽样 {{ (lineage.jobs_sampled || 0).toLocaleString() }} 个职位</div>
+            </div>
+            <div class="kpi">
+              <div class="label">平均月薪（有薪资样本）</div>
+              <div class="num small">{{ dash.avgSalary ? (dash.avgSalary / 1000).toFixed(1) + 'K' : '—' }}</div>
+              <div class="hint">按薪资区间中位数估算</div>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h3>城市职位分布 TOP 10</h3><span class="tag">来自图谱 LOCATED 关系</span></div>
+              <div class="bar-row" v-for="c in dash.cityTop" :key="c.name">
+                <span class="name">{{ c.name }}</span>
+                <span class="bar"><i :style="{width: c.pct + '%'}"></i></span>
+                <span class="val">{{ c.count }}</span>
+              </div>
+              <div class="empty" v-if="!dash.cityTop.length">暂无城市数据</div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>技能需求 TOP 10</h3><span class="tag">来自 REQUIRE 关系</span></div>
+              <div class="bar-row" v-for="s in dash.skillTop" :key="s.name">
+                <span class="name">{{ s.name }}</span>
+                <span class="bar"><i :style="{width: s.pct + '%'}"></i></span>
+                <span class="val">{{ s.count }}</span>
+              </div>
+              <div class="empty" v-if="!dash.skillTop.length">暂无技能数据</div>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h3>薪资区间分布</h3><span class="tag">按月薪折算</span></div>
+              <div class="bar-row" v-for="b in dash.salary" :key="b.label">
+                <span class="name">{{ b.label }}</span>
+                <span class="bar"><i :style="{width: b.pct + '%'}"></i></span>
+                <span class="val">{{ b.count }}</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>实体类型构成</h3><span class="tag">{{ dash.types.length }} 类实体</span></div>
+              <div class="donut-wrap">
+                <div class="donut" :style="{background: dash.donut}">
+                  <div class="center">
+                    <b>{{ health ? health.graph.entities.toLocaleString() : '—' }}</b>
+                    <span>实体总数</span>
+                  </div>
+                </div>
+                <div class="legend-list">
+                  <span v-for="t in dash.types.slice(0, 6)" :key="t.code">
+                    <i :style="{background: t.color}"></i>{{ t.label }} {{ t.count.toLocaleString() }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h3>数据血缘</h3><span class="tag">Excel → 图谱 → 问答快照</span></div>
+              <div class="lineage">
+                <div class="step">
+                  <div class="n">① 原始表格</div>
+                  <div class="v">{{ (lineage.total_rows || 0).toLocaleString() }}</div>
+                  <div class="t">条招聘记录</div>
+                </div>
+                <div class="step">
+                  <div class="n">② 分层抽样</div>
+                  <div class="v">{{ (lineage.jobs_sampled || 0).toLocaleString() }}</div>
+                  <div class="t">个职位建图</div>
+                </div>
+                <div class="step">
+                  <div class="n">③ 文本抽取</div>
+                  <div class="v">{{ (lineage.extract_docs || 0).toLocaleString() }}</div>
+                  <div class="t">篇职位文档</div>
+                </div>
+                <div class="step">
+                  <div class="n">④ 图谱快照</div>
+                  <div class="v">{{ health ? health.graph.relations.toLocaleString() : '—' }}</div>
+                  <div class="t">条关系 / 可溯源</div>
+                </div>
+              </div>
+              <div class="tiny muted" style="margin-top:10px">
+                源文件：{{ lineage.source_name || '人工智能招聘大数据.xlsx' }}；原始文件只读，未做修改。
+                当前答案中的职位证据均来自 <b>real_*</b> 真实来源。
+              </div>
+              <div class="row" style="margin-top:12px">
+                <button class="btn soft" @click="switchNav('qa')">去提问</button>
+                <button class="btn ghost" @click="switchNav('diagnose')">做求职诊断</button>
+                <button class="btn ghost" @click="switchNav('search')">检索职位</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>最近问答</h3><span class="tag">点击可复用问题</span></div>
+              <div style="max-height:300px;overflow:auto">
+                <div class="list-item" v-for="l in logs.slice(0, 6)" :key="l.log_id"
+                     @click="switchNav('qa'); ask(l.question)" style="cursor:pointer">
+                  <div class="q">{{ l.question }}</div>
+                  <div class="tiny muted">{{ l.created_at }} · {{ l.intent_label }} · 置信度 {{ l.confidence }}</div>
+                  <div class="tiny" style="margin-top:4px">{{ l.answer }}</div>
+                </div>
+                <div class="empty" v-if="!logs.length">暂无问答日志</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ AI 智能问答 ============ -->
+        <section v-show="nav==='qa'">
+          <div class="qa-layout">
+            <div class="chat-card">
+              <div class="chat-head">
+                <h3>AI 智能问答</h3>
+                <span class="pill green">GraphRAG</span>
+                <span class="pill gray">多轮会话</span>
+                <div class="more">
+                  <span class="pill" :class="llm.enabled ? 'green' : 'gray'">
+                    {{ llm.enabled ? '大模型 · ' + llm.model : '本地图谱模式' }}
+                  </span>
+                  <button class="btn soft sm" @click="llm.status=''; llm.show = true">模型接入</button>
+                  <button class="btn ghost sm" @click="clearChat">清空会话</button>
+                </div>
+              </div>
+              <div class="chat-body" ref="chatBody">
+                <div class="msg" v-if="!messages.length">
+                  <div class="avatar">AI</div>
+                  <div class="bubble">
+                    <p>你好，我是招聘知识诊断助手。我会先在你的招聘知识图谱中做实体链接与关系检索，再基于证据生成可追溯的回答。</p>
+                    <p class="tiny muted" style="margin-top:6px">
+                      支持自由提问，也可以点击下方示例；即使问题没有精确命中实体，我也会基于图谱关系与统计给出可溯源的建议。接入大模型后可得到更自然的表述。
+                    </p>
+                  </div>
+                </div>
+                <div class="msg" v-for="(m, i) in messages" :key="i" :class="m.role">
+                  <div class="avatar">{{ m.role === 'user' ? '我' : 'AI' }}</div>
+                  <div class="bubble">
+                    <div class="meta" v-if="m.result">
+                      <span class="pill">{{ m.result.intent_label }}</span>
+                      <span class="pill" :class="m.result.rejected ? 'red' : 'green'">
+                        {{ m.result.rejected ? '已拒答' : '置信度 ' + m.result.confidence }}
+                      </span>
+                      <span class="pill gray">{{ m.result.latency_ms }} ms</span>
+                      <span class="pill" v-if="m.result.generator && m.result.generator.indexOf('llm') === 0">大模型生成</span>
+                      <span class="pill gray" v-else-if="m.result.generator && m.result.generator.indexOf('fallback') > 0">语义扩展</span>
+                    </div>
+                    <div class="answer-text" v-html="renderAnswer(m.text)"></div>
+                    <div class="ev-mini" v-if="m.result && m.result.evidence.length">
+                      证据 {{ m.result.evidence.length }} 条 · 引用
+                      {{ m.result.citations.cited.join(', ') || '无' }} · 未验证数字
+                      {{ m.result.unverified_numbers.join(', ') || '无' }}
+                    </div>
+                    <div class="ev-mini" v-if="m.result && m.result.rejected">
+                      拒答原因：{{ m.result.reject_reason }}
+                    </div>
+                  </div>
+                </div>
+                <div class="msg" v-if="chatLoading">
+                  <div class="avatar">AI</div>
+                  <div class="bubble">
+                    <span class="typing"><i></i><i></i><i></i> 正在检索图谱证据…</span>
+                  </div>
+                </div>
+              </div>
+              <div class="chat-foot">
+                <div class="chat-input">
+                  <textarea v-model="question" rows="1"
+                            placeholder="输入任意招聘问题，如：大数据开发工程师的薪资是多少？"
+                            @keydown.enter.exact.prevent="ask()"></textarea>
+                  <button class="btn primary" :disabled="chatLoading || !question.trim()" @click="ask()">
+                    {{ chatLoading ? '生成中…' : '发送' }}
+                  </button>
+                </div>
+                <div class="chips suggest">
+                  <button class="chip" v-for="q in sampleQuestions" :key="q" @click="ask(q)">{{ q }}</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="side-stack">
+              <div class="card">
+                <div class="card-head"><h3>证据链</h3><span class="tag">图谱检索 · 可溯源</span></div>
+                <div class="evidence-list" v-if="qaResult">
+                  <div class="evid" v-for="ev in qaResult.evidence" :key="ev.id">
+                    <div class="head">
+                      <b>[{{ ev.id }}]</b>
+                      <span class="pill gray">{{ ev.channel_label }}</span>
+                      <span>得分 {{ ev.final_score }}</span>
+                      <span class="pill gray">#{{ ev.rank }}</span>
+                    </div>
+                    <div>{{ ev.text }}</div>
+                    <div class="tiny muted" v-if="ev.sources && ev.sources.length">
+                      来源：{{ ev.sources.map(s => s.doc_title || s.doc_id).join(' / ') }}
+                    </div>
+                  </div>
+                  <div class="empty" v-if="!qaResult.evidence.length">无可用证据（已触发拒答）</div>
+                </div>
+                <div class="empty" v-else>提问后在此展示检索证据</div>
+              </div>
+
+              <div class="card" v-if="qaResult">
+                <div class="card-head"><h3>命中实体与校验</h3></div>
+                <div class="chips" style="margin-bottom:8px">
+                  <span class="pill" v-for="e in qaResult.entities" :key="e.id">
+                    {{ e.name }} · {{ e.type_label }} ({{ e.link_score }})
+                  </span>
+                  <span class="tiny muted" v-if="!qaResult.entities.length">
+                    {{ qaResult.generator && qaResult.generator.indexOf('fallback') > 0 ? '未精确命中实体 · 已按语义扩展作答' : '无命中实体' }}
+                  </span>
+                </div>
+                <div class="check-line">
+                  引用：{{ qaResult.citations.cited.join(', ') || '无' }}；
+                  非法引用：{{ qaResult.citations.invalid.join(', ') || '无' }}；
+                  未验证数字：{{ qaResult.unverified_numbers.join(', ') || '无' }}
+                </div>
+                <div class="row" style="margin-top:10px">
+                  <button class="btn ghost sm" @click="sendFeedback('like')">👍 有帮助</button>
+                  <button class="btn ghost sm" @click="sendFeedback('dislike')">👎 需改进</button>
+                  <span class="tiny muted" v-if="feedbackMsg">{{ feedbackMsg }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 求职诊断 ============ -->
+        <section v-show="nav==='diagnose'">
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h3>求职诊断</h3><span class="tag">技能 → 职位匹配 · 缺口分析</span></div>
+              <div class="row" style="align-items:flex-start">
+                <label class="field grow">
+                  已掌握技能（逗号分隔）
+                  <textarea v-model="diag.skills" rows="3"
+                            placeholder="例如：Python、SQL、Hadoop、Spark"></textarea>
+                </label>
+              </div>
+              <div class="row" style="margin-top:12px">
+                <label class="field">
+                  期望城市
+                  <select v-model="diag.city">
+                    <option value="">不限</option>
+                    <option v-for="c in cityOptions" :key="c" :value="c">{{ c }}</option>
+                  </select>
+                </label>
+                <label class="field">
+                  期望月薪下限（元）
+                  <input type="number" v-model.number="diag.salary" min="0" step="1000" placeholder="如 15000"/>
+                </label>
+                <label class="field">
+                  学历
+                  <select v-model="diag.education">
+                    <option value="">不限</option>
+                    <option v-for="e in educationOptions" :key="e" :value="e">{{ e }}</option>
+                  </select>
+                </label>
+              </div>
+              <div class="row" style="margin-top:14px">
+                <button class="btn primary" @click="runDiagnose">开始诊断</button>
+                <button class="btn ghost" @click="resetDiagnose">重置</button>
+              </div>
+              <div style="margin-top:16px">
+                <div class="tiny muted">示例求职者（点击带入技能）</div>
+                <div class="chips" style="margin-top:6px">
+                  <button class="chip plain" v-for="s in seedCandidates" :key="s.id" @click="fillSeed(s)">
+                    {{ s.name }}<span v-if="s.skills.length"> · {{ s.skills.slice(0,2).join('/') }}</span>
+                  </button>
+                  <span class="tiny muted" v-if="!seedCandidates.length">无示例求职者</span>
+                </div>
+              </div>
+              <div class="tiny muted" style="margin-top:14px">
+                诊断基于 {{ dash.jobCount.toLocaleString() }} 个职位实体及其技能、城市、薪资、学历关系；
+                匹配分 = 技能 60 + 城市 20 + 薪资 10 + 学历 10。
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>诊断报告</h3><span class="tag" v-if="diagResult">共 {{ diagResult.total }} 个相关职位</span></div>
+              <div v-if="diagResult">
+                <div class="stat-grid">
+                  <div class="s"><div class="v">{{ diagResult.rows.length }}</div><div class="l">推荐职位</div></div>
+                  <div class="s"><div class="v">{{ diagResult.median ? (diagResult.median / 1000).toFixed(1) + 'K' : '—' }}</div><div class="l">薪资中位数</div></div>
+                  <div class="s"><div class="v">{{ diagResult.bestCity || '不限' }}</div><div class="l">优势城市</div></div>
+                  <div class="s"><div class="v">{{ diagResult.gap.length }}</div><div class="l">技能缺口</div></div>
+                </div>
+                <div class="tiny muted" style="margin-top:10px" v-if="diagResult.gap.length">
+                  建议补充技能：<span class="skill-tags" style="display:inline-flex">
+                    <span v-for="g in diagResult.gap" :key="g">{{ g }}</span>
+                  </span>
+                </div>
+                <div class="job-list" style="margin-top:14px">
+                  <div class="job-card" v-for="job in diagResult.rows" :key="job.id" @click="selectJob(job); switchNav('search')">
+                    <div class="title">
+                      <b>{{ job.name }}</b>
+                      <span class="pill green">匹配 {{ job.score }}</span>
+                      <span class="salary">{{ fmtSalary(job) }}</span>
+                    </div>
+                    <div class="meta">
+                      <span>{{ job.city || '城市未知' }}</span>
+                      <span>{{ job.experience || '经验不限' }}</span>
+                      <span>{{ job.education || '学历不限' }}</span>
+                      <span v-if="job.company">{{ job.company }}</span>
+                    </div>
+                    <div class="match-bar"><i :style="{width: Math.min(100, job.score) + '%'}"></i></div>
+                    <div class="tiny muted" style="margin-top:5px">
+                      命中技能：{{ job.hitSkills.join('、') || '无' }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="empty" v-else>填写技能后开始诊断，这里会给出匹配职位、薪资定位与技能缺口</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 职位检索 ============ -->
+        <section v-show="nav==='search'">
+          <div class="card">
+            <div class="filter-bar">
+              <label class="field">关键词
+                <input v-model="search.q" placeholder="职位 / 企业 / 技能 / 描述"/>
+              </label>
+              <label class="field">城市
+                <select v-model="search.city">
+                  <option value="">全部城市</option>
+                  <option v-for="c in cityOptions" :key="c" :value="c">{{ c }}</option>
+                </select>
+              </label>
+              <label class="field">技能
+                <select v-model="search.skill">
+                  <option value="">全部技能</option>
+                  <option v-for="s in skillOptions" :key="s" :value="s">{{ s }}</option>
+                </select>
+              </label>
+              <label class="field">月薪下限
+                <select v-model="search.minSalary">
+                  <option value="">不限</option>
+                  <option value="8000">8K 以上</option>
+                  <option value="12000">12K 以上</option>
+                  <option value="20000">20K 以上</option>
+                  <option value="30000">30K 以上</option>
+                </select>
+              </label>
+              <label class="field">经验
+                <select v-model="search.experience">
+                  <option value="">不限</option>
+                  <option v-for="e in experienceOptions" :key="e" :value="e">{{ e }}</option>
+                </select>
+              </label>
+            </div>
+            <div class="row" style="margin-top:12px">
+              <button class="btn ghost" @click="resetSearch">重置筛选</button>
+              <span class="tiny muted">共命中 {{ searchAll.length.toLocaleString() }} 个职位，按图谱关系还原企业、薪资、城市与技能</span>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h3>职位列表</h3><span class="tag">当前显示 {{ Math.min(searchLimit, searchAll.length) }} / {{ searchAll.length }}</span></div>
+              <div class="job-list">
+                <div class="job-card" v-for="job in searchAll.slice(0, searchLimit)" :key="job.id"
+                     :class="{active: selectedJob && selectedJob.id === job.id}" @click="selectJob(job)">
+                  <div class="title">
+                    <b>{{ job.name }}</b>
+                    <span class="salary">{{ fmtSalary(job) }}</span>
+                  </div>
+                  <div class="meta">
+                    <span>{{ job.city || '城市未知' }}</span>
+                    <span>{{ job.experience || '经验不限' }}</span>
+                    <span>{{ job.education || '学历不限' }}</span>
+                    <span v-if="job.company">{{ job.company }}</span>
+                  </div>
+                  <div class="skill-tags">
+                    <span v-for="s in job.skills.slice(0, 5)" :key="s">{{ s }}</span>
+                  </div>
+                  <div class="desc">{{ job.description || job.keyword || '暂无职位描述' }}</div>
+                </div>
+              </div>
+              <div class="empty" v-if="!searchAll.length">没有匹配的职位，请调整筛选条件</div>
+              <div style="text-align:center;margin-top:12px" v-if="searchAll.length > searchLimit">
+                <button class="btn ghost" @click="searchLimit += 20">加载更多</button>
+              </div>
+            </div>
+
+            <div class="card detail-panel" ref="detailPanel">
+              <div class="card-head"><h3>职位详情</h3><span class="tag" v-if="selectedJob">来源：{{ (selectedJob.sources[0] || {}).doc_title || '图谱快照' }}</span></div>
+              <div v-if="selectedJob">
+                <div class="detail-box">
+                  <h4>{{ selectedJob.name }}</h4>
+                  <div class="row">
+                    <span class="pill green">{{ fmtSalary(selectedJob) }}</span>
+                    <span class="pill gray">{{ selectedJob.city || '城市未知' }}</span>
+                    <span class="pill gray">{{ selectedJob.experience || '经验不限' }}</span>
+                    <span class="pill gray">{{ selectedJob.education || '学历不限' }}</span>
+                  </div>
+                  <div class="kv" style="margin-top:10px"><b>发布企业</b>{{ selectedJob.company || '未收录' }}</div>
+                  <div class="kv"><b>关键词</b>{{ selectedJob.keyword || '无' }}</div>
+                  <div class="kv"><b>技能要求</b></div>
+                  <div class="skill-tags">
+                    <span v-for="s in selectedJob.skills" :key="s">{{ s }}</span>
+                    <span v-if="!selectedJob.skills.length">未收录</span>
+                  </div>
+                  <div class="kv" style="margin-top:10px"><b>职位描述</b></div>
+                  <div class="tiny" style="color:#4b5563">{{ selectedJob.description || '暂无描述' }}</div>
+                  <div class="row" style="margin-top:14px">
+                    <button class="btn soft" @click="switchNav('graph'); graphQuery = selectedJob.name; loadSubgraph()">查看图谱子图</button>
+                    <button class="btn ghost" @click="question = selectedJob.name + '需要掌握哪些技能？'; switchNav('qa'); ask()">就此职位提问</button>
+                  </div>
+                </div>
+              </div>
+              <div class="empty" v-else>从左侧选择一个职位查看详情</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 知识图谱 ============ -->
+        <section v-show="nav==='graph'">
+          <div class="card">
+            <div class="card-head"><h3>图谱可视化</h3><span class="tag">力导向布局 · 缩放平移 · 悬停高亮 · 点击查看详情</span></div>
+            <div class="row">
+              <input v-model="graphQuery" placeholder="输入实体名称，如 数据分析师" class="grow" style="max-width:260px"/>
+              <select v-model.number="graphHops">
+                <option :value="1">1 跳邻居</option>
+                <option :value="2">2 跳邻居</option>
+              </select>
+              <button class="btn primary" @click="loadSubgraph">载入子图</button>
+              <button class="btn ghost" @click="loadGraph">全图概览</button>
+              <button class="btn ghost" @click="fitView">适配视图</button>
+              <span class="tiny muted">当前 {{ graphData.nodes.length }} 节点 / {{ graphData.edges.length }} 边</span>
+            </div>
+            <div class="row" style="margin-top:8px;flex-wrap:wrap">
+              <span class="tiny muted" style="margin-right:6px">筛选：</span>
+              <span v-for="t in ontology.entities" :key="t.code"
+                    class="type-chip" :class="{on: visibleTypes.has(t.code)}"
+                    :style="{borderColor:t.color, color: visibleTypes.has(t.code) ? '#fff' : t.color, background: visibleTypes.has(t.code) ? t.color : 'transparent'}"
+                    @click="toggleType(t.code)">{{ t.label }}</span>
+              <button class="btn ghost sm" style="margin-left:8px" @click="showAllTypes">全部</button>
+            </div>
+
+            <div class="graph-stage">
+              <div class="graph-wrap" style="flex:1;min-width:0;position:relative">
+                <canvas ref="canvas"></canvas>
+                <div v-if="hoverNode" class="node-tip"
+                     :style="{left:hoverTip.x+'px', top:hoverTip.y+'px'}">
+                  <div style="font-weight:700">{{ hoverNode.name }}</div>
+                  <div class="tiny muted">{{ typeLabel(hoverNode.type) }} · 度数 {{ hoverNode.degree }}</div>
+                  <div v-if="hoverNode.props" class="tiny muted" style="max-width:220px">
+                    {{ Object.entries(hoverNode.props).slice(0,4).map(([k,v])=>k+': '+v).join('；') }}
+                  </div>
+                </div>
+                <div class="legend">
+                  <span v-for="t in ontology.entities" :key="t.code"><i :style="{background:t.color}"></i>{{ t.label }}</span>
+                </div>
+              </div>
+              <div class="side-panel">
+                <div v-if="selectedNode" class="card" style="padding:14px;margin:0">
+                  <h3 style="font-size:14px">{{ selectedNode.name }}
+                    <span class="tag">{{ typeLabel(selectedNode.type) }}</span>
+                  </h3>
+                  <div class="tiny muted" style="margin:4px 0 8px">
+                    度数 {{ selectedNode.degree }} · 置信度 {{ selectedNode.confidence }}
+                  </div>
+                  <div v-if="entityDetail">
+                    <div class="kv" v-for="r in (entityDetail.relations||[]).slice(0,30)" :key="r.relation.id">
+                      <b>{{ r.direction === 'out' ? '→' : '←' }} {{ r.relation.type_label }}</b>
+                      {{ r.other.name }}
+                      <span class="tiny muted">({{ r.other.type_label }})</span>
+                    </div>
+                    <div class="empty" v-if="!entityDetail.relations || !entityDetail.relations.length">无关系</div>
+                    <div class="tiny muted" style="margin-top:8px" v-if="selectedNode.aliases && selectedNode.aliases.length">
+                      别名：{{ selectedNode.aliases.join('、') }}
+                    </div>
+                  </div>
+                  <div v-else class="empty">加载中…</div>
+                  <div style="margin-top:10px">
+                    <button class="btn ghost sm" @click="loadSubgraphFromNode(selectedNode.id)">查看子图</button>
+                  </div>
+                </div>
+                <div v-else class="card" style="padding:14px;margin:0">
+                  <div class="empty">点击任一节点查看详情；悬停可高亮其邻接节点与关系</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 图谱维护 ============ -->
+        <section v-show="nav==='kb'">
+          <div class="tabs-mini">
+            <button :class="{active: kbTab==='entities'}" @click="kbTab='entities'">实体与关系</button>
+            <button :class="{active: kbTab==='docs'}" @click="kbTab='docs'">语料与构建</button>
+            <button :class="{active: kbTab==='quality'}" @click="kbTab='quality'">质量与本体</button>
+          </div>
+
+          <div v-show="kbTab==='entities'" class="grid two">
+            <div class="card">
+              <div class="card-head"><h3>实体列表</h3><span class="tag">演示快照收录代表实体</span></div>
+              <div class="row">
+                <input v-model="entityQuery" placeholder="搜索实体" class="grow" @keyup.enter="loadEntities"/>
+                <select v-model="entityType" @change="loadEntities">
+                  <option value="">全部类型</option>
+                  <option v-for="t in ontology.entities" :key="t.code" :value="t.code">{{ t.label }}</option>
+                </select>
+                <button class="btn ghost" @click="loadEntities">查询</button>
+              </div>
+              <div style="max-height:420px;overflow:auto;margin-top:10px">
+                <table>
+                  <thead><tr><th>名称</th><th>类型</th><th>度数</th><th>置信度</th><th></th></tr></thead>
+                  <tbody>
+                    <tr v-for="e in entityList" :key="e.id" @click="selectEntity(e.id)">
+                      <td>{{ e.name }}</td>
+                      <td><span class="pill gray">{{ e.type_label }}</span></td>
+                      <td>{{ e.degree }}</td>
+                      <td>{{ e.confidence }}</td>
+                      <td><button class="btn danger" @click.stop="removeEntity(e.id)">删除</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div class="empty" v-if="!entityList.length">暂无实体</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>实体详情</h3><span class="tag" v-if="entityDetail">{{ entityDetail.entity.id }}</span></div>
+              <div v-if="entityDetail">
+                <div class="row">
+                  <input v-model="editForm.name" class="grow" placeholder="名称"/>
+                  <select v-model="editForm.type">
+                    <option v-for="t in ontology.entities" :key="t.code" :value="t.code">{{ t.label }}</option>
+                  </select>
+                  <button class="btn primary" @click="saveEntity">保存</button>
+                </div>
+                <textarea v-model="editForm.propsText" rows="4" style="margin-top:8px"
+                          placeholder='属性 JSON，如 {"city":"杭州"}'></textarea>
+                <div class="tiny muted" style="margin-top:6px">
+                  别名：{{ entityDetail.entity.aliases.join('、') || '无' }}；来源：
+                  {{ entityDetail.entity.sources.map(s=>s.doc_title||s.doc_id).join(' / ') || '无' }}
+                </div>
+                <div style="margin-top:10px;max-height:200px;overflow:auto">
+                  <div class="kv" v-for="r in entityDetail.relations" :key="r.relation.id">
+                    <b>{{ r.direction === 'out' ? '→' : '←' }} {{ r.relation.type_label }}</b>
+                    {{ r.other.name }} <span class="tiny muted">({{ r.other.type_label }})</span>
+                    <button class="btn danger" style="float:right" @click="removeRelation(r.relation.id)">删除</button>
+                  </div>
+                  <div class="empty" v-if="!entityDetail.relations.length">无关系</div>
+                </div>
+                <div style="margin-top:12px">
+                  <div class="tiny muted" style="margin-bottom:6px">新增关系</div>
+                  <div class="row">
+                    <select v-model="relForm.subject_id" class="grow">
+                      <option value="">主体…</option>
+                      <option v-for="e in allEntities" :key="e.id" :value="e.id">{{ e.name }}</option>
+                    </select>
+                    <select v-model="relForm.type">
+                      <option v-for="r in ontology.relations" :key="r.code" :value="r.code">{{ r.label }}</option>
+                    </select>
+                    <select v-model="relForm.object_id" class="grow">
+                      <option value="">客体…</option>
+                      <option v-for="e in allEntities" :key="e.id" :value="e.id">{{ e.name }}</option>
+                    </select>
+                    <button class="btn ghost" @click="createRelation">添加</button>
+                  </div>
+                </div>
+              </div>
+              <div v-else class="empty">从左侧选择实体查看或编辑</div>
+
+              <div style="margin-top:16px">
+                <div class="tiny muted" style="margin-bottom:6px">新增实体</div>
+                <div class="row">
+                  <input v-model="newEntity.name" class="grow" placeholder="名称，如 高级前端工程师"/>
+                  <select v-model="newEntity.type">
+                    <option v-for="t in ontology.entities" :key="t.code" :value="t.code">{{ t.label }}</option>
+                  </select>
+                  <button class="btn ghost" @click="createEntity">创建</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-show="kbTab==='docs'" class="grid two">
+            <div class="card">
+              <div class="card-head"><h3>语料文档</h3><span class="tag">{{ docs.length }} 篇</span></div>
+              <input v-model="newDoc.title" placeholder="文档标题" style="width:100%"/>
+              <textarea v-model="newDoc.content" rows="5" style="margin-top:8px"
+                        placeholder="粘贴招聘文档内容…支持“字段：值”结构化格式，也支持自由文本"></textarea>
+              <div class="row" style="margin-top:8px">
+                <button class="btn primary" @click="addDoc">新增文档</button>
+                <span class="tiny muted">新增/删除文档后需重新构建图谱</span>
+              </div>
+              <div style="max-height:340px;overflow:auto;margin-top:12px">
+                <table>
+                  <thead><tr><th>文档</th><th>字符数</th><th></th></tr></thead>
+                  <tbody>
+                    <tr v-for="d in docs" :key="d.doc_id">
+                      <td>{{ d.title }}<div class="tiny muted">{{ d.doc_id }}</div></td>
+                      <td>{{ d.chars }}</td>
+                      <td><button class="btn danger" @click="deleteDoc(d.doc_id)">删除</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>图谱构建</h3><span class="tag">MapReduce → TF-IDF → 抽取 → 对齐 → 入库</span></div>
+              <div class="row">
+                <label class="field">语料来源
+                  <select v-model="buildOptions.source">
+                    <option value="sample">种子语料（19 篇）</option>
+                    <option value="real">真实招聘大数据（抽样）</option>
+                  </select>
+                </label>
+                <label class="field" v-if="buildOptions.source==='real'">抽样职位数
+                  <input type="number" v-model.number="buildOptions.real_jobs" min="0" max="100000" step="1000"/>
+                </label>
+                <label class="field" v-if="buildOptions.source==='real'">抽取文档数
+                  <input type="number" v-model.number="buildOptions.extract_docs" min="0" max="20000" step="500"/>
+                </label>
+              </div>
+              <div class="row" style="margin-top:10px">
+                <label class="field inline"><input type="checkbox" v-model="buildOptions.use_mapreduce"/> MapReduce 并行</label>
+                <label class="field">进程数
+                  <input type="number" v-model.number="buildOptions.workers" min="1" max="16" style="width:70px"/>
+                </label>
+                <label class="field inline"><input type="checkbox" v-model="buildOptions.run_align"/> K-Means 实体对齐</label>
+                <label class="field inline"><input type="checkbox" v-model="buildOptions.use_llm"/> Qwen 少样本抽取</label>
+              </div>
+              <div class="row" style="margin-top:12px">
+                <button class="btn primary" :disabled="building" @click="runBuild">
+                  {{ building ? '构建中…' : '重新构建知识图谱' }}
+                </button>
+                <button class="btn ghost" :disabled="benchmarking" @click="runBenchmark">
+                  {{ benchmarking ? '测量中…' : 'MapReduce 加速比实验' }}
+                </button>
+              </div>
+              <div class="tiny muted" style="margin-top:12px">
+                当前快照构建时间：{{ health && health.built_at ? health.built_at : (builtAt || '—') }}；
+                实体 {{ health ? health.graph.entities.toLocaleString() : '—' }} 个，关系 {{ health ? health.graph.relations.toLocaleString() : '—' }} 条。
+                演示版为只读，构建操作需在本地后端执行。
+              </div>
+              <div v-if="buildResult" style="margin-top:14px">
+                <div class="stat-grid">
+                  <div class="s"><div class="v">{{ buildResult.graph.entities }}</div><div class="l">实体数</div></div>
+                  <div class="s"><div class="v">{{ buildResult.graph.relations }}</div><div class="l">关系数</div></div>
+                  <div class="s"><div class="v">{{ buildResult.mapreduce.chunks }}</div><div class="l">文本块</div></div>
+                </div>
+                <div class="kv"><b>耗时</b>{{ buildResult.elapsed_seconds }} s</div>
+                <div class="kv"><b>对齐融合</b>合并 {{ buildResult.alignment.merged }} 个重复实体
+                  （{{ buildResult.alignment.before }} → {{ buildResult.alignment.after }}）</div>
+              </div>
+            </div>
+          </div>
+
+          <div v-show="kbTab==='quality'" class="grid two">
+            <div class="card">
+              <div class="card-head"><h3>冲突检测</h3><span class="tag">质量校验</span></div>
+              <div class="stat-grid">
+                <div class="s"><div class="v">{{ conflicts.total || 0 }}</div><div class="l">冲突/异常总数</div></div>
+                <div class="s"><div class="v">{{ (conflicts.isolated_entities||[]).length }}</div><div class="l">孤立实体</div></div>
+                <div class="s"><div class="v">{{ (conflicts.prop_conflicts||[]).length }}</div><div class="l">属性冲突</div></div>
+                <div class="s"><div class="v">{{ conflicts.duplicate_relations_count || 0 }}</div><div class="l">重复关系</div></div>
+              </div>
+              <div style="margin-top:12px;max-height:300px;overflow:auto">
+                <div class="list-item" v-for="c in (conflicts.same_name_different_type||[])" :key="c.norm">
+                  <b>同名异类型：</b>{{ c.entities.map(e=>e.name+'('+e.type+')').join('、') }}
+                </div>
+                <div class="list-item" v-for="c in (conflicts.prop_conflicts||[])" :key="c.entity_id">
+                  <b>属性冲突：</b>{{ c.name }}
+                  <span class="tiny muted" v-for="v in c.versions" :key="v.prop">
+                    [{{ v.prop }}: {{ v.old }} → {{ v.new }}]
+                  </span>
+                </div>
+                <div class="list-item" v-if="(conflicts.isolated_entities||[]).length">
+                  <b>孤立实体：</b>{{ conflicts.isolated_entities.map(e=>e.name).join('、') }}
+                </div>
+                <div class="empty" v-if="!conflicts.total">未检测到冲突</div>
+              </div>
+              <div style="margin-top:8px">
+                <button class="btn ghost" @click="loadConflicts">重新检测</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>招聘本体</h3><span class="tag">{{ ontology.entities.length }} 类实体 / {{ ontology.relations.length }} 类关系</span></div>
+              <table>
+                <thead><tr><th>关系</th><th>定义域</th><th>值域</th></tr></thead>
+                <tbody>
+                  <tr v-for="r in ontology.relations" :key="r.code">
+                    <td>{{ r.label }}</td>
+                    <td class="tiny">{{ r.domain.join('/') }}</td>
+                    <td class="tiny">{{ r.range.join('/') }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 运营分析 ============ -->
+        <section v-show="nav==='ops'">
+          <div class="card">
+            <div class="card-head"><h3>运营指标</h3><span class="tag">问答日志与用户反馈</span></div>
+            <div class="stat-grid">
+              <div class="s"><div class="v">{{ ops.total_qa }}</div><div class="l">累计问答</div></div>
+              <div class="s"><div class="v">{{ (ops.reject_rate*100).toFixed(1) }}%</div><div class="l">拒答率</div></div>
+              <div class="s"><div class="v">{{ ops.avg_latency_ms }} ms</div><div class="l">平均时延</div></div>
+              <div class="s"><div class="v">{{ ops.avg_confidence }}</div><div class="l">平均置信度</div></div>
+              <div class="s"><div class="v">{{ (ops.like_rate*100).toFixed(1) }}%</div><div class="l">点赞率（{{ ops.likes }}/{{ ops.likes+ops.dislikes }}）</div></div>
+              <div class="s"><div class="v">{{ ops.wrong_case_count }}</div><div class="l">错例回流</div></div>
+              <div class="s"><div class="v">{{ ops.intent_distribution ? Object.keys(ops.intent_distribution).length : 0 }}</div><div class="l">意图类别</div></div>
+              <div class="s"><div class="v">{{ logs.length }}</div><div class="l">近期日志</div></div>
+            </div>
+            <div style="margin-top:16px">
+              <div class="tiny muted" style="margin-bottom:6px">意图分布</div>
+              <div v-for="(v,k) in ops.intent_distribution" :key="k" style="margin-bottom:7px">
+                <div class="row" style="justify-content:space-between"><span>{{ k }}</span><span class="tiny">{{ v }}</span></div>
+                <div class="bar-row" style="margin:0"><span class="bar" style="flex:1"><i :style="{width: (v / maxIntent * 100) + '%'}"></i></span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h3>最近问答日志</h3><span class="tag">点击可复用问题</span></div>
+              <div style="max-height:420px;overflow:auto">
+                <div class="list-item" v-for="l in logs" :key="l.log_id"
+                     @click="switchNav('qa'); ask(l.question)" style="cursor:pointer">
+                  <div class="q">{{ l.question }}</div>
+                  <div class="tiny muted">
+                    {{ l.created_at }} · {{ l.intent_label }} · 置信度 {{ l.confidence }}
+                    <span v-if="l.rejected"> · 拒答</span>
+                  </div>
+                  <div class="tiny" style="margin-top:4px">{{ l.answer }}</div>
+                </div>
+                <div class="empty" v-if="!logs.length">暂无日志</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>错例回流</h3><span class="tag">点踩 / 拒答 / 人工纠错</span></div>
+              <div style="max-height:200px;overflow:auto">
+                <div class="list-item" v-for="w in wrongCases" :key="w.log_id">
+                  <div class="q">{{ w.question }}</div>
+                  <div class="tiny muted">{{ w.reject_reason || '用户反馈需改进' }}
+                    <span v-if="w.comment"> · {{ w.comment }}</span>
+                  </div>
+                  <div class="tiny" v-if="w.corrected_answer">纠错答案：{{ w.corrected_answer }}</div>
+                </div>
+                <div class="empty" v-if="!wrongCases.length">暂无错例</div>
+              </div>
+
+              <div class="card-head" style="margin-top:16px">
+                <h3>个性化职位推荐</h3><span class="tag">Item-CF + Apriori</span>
+              </div>
+              <div class="row">
+                <select v-model="selectedCandidate" class="grow" @change="loadRecommend">
+                  <option value="">选择求职者…</option>
+                  <option v-for="c in candidates" :key="c.id" :value="c.id">{{ c.name }}</option>
+                </select>
+                <button class="btn ghost" @click="loadRecommend">生成推荐</button>
+              </div>
+              <div class="tiny muted" style="margin-top:6px" v-if="recResult">
+                策略：{{ recResult.strategy }}；冷启动：{{ recResult.cold_start ? '是' : '否' }}
+              </div>
+              <div class="list-item" v-for="it in (recResult ? recResult.items : [])" :key="it.job_id" style="margin-top:8px">
+                <div class="q">{{ it.name }} <span class="pill">{{ it.score }}</span></div>
+                <div class="tiny muted">{{ it.company }} · {{ it.salary }}</div>
+                <div class="tiny">{{ it.reasons.join('；') }}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>Apriori 技能关联规则</h3><span class="tag">技能共现 → 关联关系</span></div>
+            <table>
+              <thead><tr><th>前项</th><th>后项</th><th>支持度</th><th>置信度</th><th>提升度</th></tr></thead>
+              <tbody>
+                <tr v-for="(r,i) in skillRules" :key="i">
+                  <td>{{ r.antecedent.join('、') }}</td>
+                  <td>{{ r.consequent.join('、') }}</td>
+                  <td>{{ r.support }}</td>
+                  <td>{{ r.confidence }}</td>
+                  <td>{{ r.lift }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="empty" v-if="!skillRules.length">暂无规则，请先构建图谱</div>
+          </div>
+        </section>
+
+        <!-- ============ 系统架构 ============ -->
+        <section v-show="nav==='arch'">
+          <div class="card">
+            <div class="card-head"><h3>系统架构</h3><span class="tag">采集 → 清洗 → 图谱 → 检索 → 生成 → 可视化</span></div>
+            <div class="pipeline">
+              <div class="p"><b>① 数据采集</b><span>招聘平台公开职位数据</span></div>
+              <div class="p"><b>② 数据清洗</b><span>去重、字段标准化、JSONL</span></div>
+              <div class="p"><b>③ 图谱构建</b><span>抽取三元组 + K-Means 对齐</span></div>
+              <div class="p"><b>④ 知识存储</b><span>Neo4j + 内存图镜像</span></div>
+              <div class="p"><b>⑤ GraphRAG</b><span>实体链接 + 关系证据 + PageRank</span></div>
+              <div class="p"><b>⑥ 智能问答</b><span>证据生成 + 引用校验 + 拒答</span></div>
+            </div>
+            <div class="tiny muted" style="margin-top:10px">
+              本系统采用“结构化字段 + 文本抽取”双通道建图：职位字段直接映射为实体关系，职位描述经 MapReduce 并行切分后抽取技能、学历、流程等三元组，再做实体对齐与规则约束。
+            </div>
+          </div>
+
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h3>技术栈</h3><span class="tag">与参考方案的角色对应</span></div>
+              <table class="stack-table">
+                <thead><tr><th>能力层</th><th>本系统实现</th></tr></thead>
+                <tbody>
+                  <tr><td>后端框架</td><td>FastAPI + Pydantic v2</td></tr>
+                  <tr><td>结构化存储</td><td>Excel 转换 JSONL / SQLite 共享字符串</td></tr>
+                  <tr><td>图数据库</td><td>Neo4j（可选镜像）+ 内存图存储</td></tr>
+                  <tr><td>检索与排序</td><td>TF-IDF 关键词 + 关系路径 + PageRank 融合</td></tr>
+                  <tr><td>大模型</td><td>通义千问（在线）/ 离线证据生成器</td></tr>
+                  <tr><td>前端</td><td>Vue 3 单页应用 + Canvas 图谱</td></tr>
+                  <tr><td>并行计算</td><td>MapReduce 分块抽取 + 进程池</td></tr>
+                  <tr><td>推荐与挖掘</td><td>Item-CF + Apriori 技能关联</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>数据血缘与当前状态</h3></div>
+              <div class="kv"><b>源文件</b>{{ lineage.source_name || '人工智能招聘大数据.xlsx' }}</div>
+              <div class="kv"><b>原始记录</b>{{ (lineage.total_rows || 0).toLocaleString() }} 条</div>
+              <div class="kv"><b>建图抽样</b>{{ (lineage.jobs_sampled || 0).toLocaleString() }} 个职位</div>
+              <div class="kv"><b>文本抽取</b>{{ (lineage.extract_docs || 0).toLocaleString() }} 篇文档</div>
+              <div class="kv"><b>图谱规模</b>{{ health ? health.graph.entities.toLocaleString() : '—' }} 实体 / {{ health ? health.graph.relations.toLocaleString() : '—' }} 关系</div>
+              <div class="kv"><b>构建时间</b>{{ health && health.built_at ? health.built_at : '—' }}</div>
+              <div class="kv"><b>生成模式</b>{{ health ? (health.llm.available ? '大模型在线生成' : '离线证据生成器') : '—' }}</div>
+              <div class="tiny muted" style="margin-top:12px">
+                在线演示使用真实图谱的预生成快照；自由提问在浏览器本地完成实体链接、关系检索与引用校验，
+                不依赖公网后端。招聘流程说明与三位示例求职者为演示辅助数据。
+              </div>
+              <div class="row" style="margin-top:12px">
+                <a class="btn ghost" href="../" style="text-decoration:none;display:inline-block">返回项目主页</a>
+                <a class="btn ghost" href="../api-docs/" style="text-decoration:none;display:inline-block">API 文档</a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask" v-if="llm.show" @click.self="llm.show = false">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>接入大模型 API</h3>
+        <button class="modal-x" @click="llm.show = false">×</button>
+      </div>
+      <p class="tiny muted" style="margin:0 0 14px">
+        兼容 OpenAI <b>/chat/completions</b> 协议：DeepSeek、通义千问兼容模式、本地 vLLM / Ollama 均可。
+        API Key 仅保存在本机浏览器，不会上传到任何服务器；回答始终会带上图谱证据编号。
+      </p>
+      <label class="auth-field">
+        <span>接口地址</span>
+        <input v-model.trim="llm.baseUrl" placeholder="https://api.deepseek.com/v1"/>
+      </label>
+      <label class="auth-field">
+        <span>模型名称</span>
+        <input v-model.trim="llm.model" placeholder="deepseek-chat"/>
+      </label>
+      <label class="auth-field">
+        <span>API Key</span>
+        <input type="password" v-model.trim="llm.apiKey" placeholder="sk-..."/>
+      </label>
+      <div class="auth-error" v-if="llm.status">{{ llm.status }}</div>
+      <div class="row" style="margin-top:4px">
+        <button class="btn primary" @click="saveLlm">保存并启用</button>
+        <button class="btn ghost" :disabled="llm.testing" @click="testLlm">
+          {{ llm.testing ? '测试中…' : '测试连接' }}
+        </button>
+        <button class="btn ghost" v-if="llm.enabled" @click="disableLlm">关闭大模型</button>
+      </div>
+      <div class="tiny muted" style="margin-top:12px">
+        未接入或调用失败时，系统会自动使用浏览器内的图谱检索与语义扩展作答，不会出现“无法回答”的中断。
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" v-if="toast">{{ toast }}</div>
+</div>
+
+<script src="vendor/vue.global.prod.js"></script>
+<script src="data.js"></script>
+<script src="qa-data.js"></script>
+<script src="app.js?v=20261224e"></script>
+</body>
+</html>
